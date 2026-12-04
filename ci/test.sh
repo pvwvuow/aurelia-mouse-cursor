@@ -5,6 +5,7 @@ set -e
 
 # One time only: the files were first uploaded all in one folder. Put each where it belongs
 # (and the three dot files, which the browser saved as "download"), then save that on main.
+# Runs on a push and on "Run workflow" (a release that already exists is never made twice).
 if [ -f check.py ] && [ ! -f ci/check.py ]; then
   echo "tidy: moving the uploaded files into ci/, tests/ and docs/"
   mkdir -p ci tests docs
@@ -17,7 +18,8 @@ if [ -f check.py ] && [ ! -f ci/check.py ]; then
   mv env.lua envkinds.lua envui.lua fontw.lua tests/
   for f in t[0-9]*.lua; do mv "$f" tests/; done
   mv banner.png icon.png settings.png settings-retail.png settings-parts.png curseforge.md docs/
-  if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+  for f in cursors.png in-action.png; do [ -f "$f" ] && mv "$f" docs/; done
+  if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
     git config user.name "github-actions[bot]"
     git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
     git add -A
