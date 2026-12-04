@@ -1,53 +1,120 @@
-# Mouse Cursor: Aurelia
+<p align="center">
+  <img src="docs/banner.png" alt="Mouse Cursor: Aurelia" width="100%">
+</p>
 
-![Mouse Cursor: Aurelia](docs/banner.png)
+<p align="center">
+  <b>An animated mouse cursor for every class.</b><br>
+  Drawn light that follows your mouse and answers your clicks. No pictures standing on the screen, no clutter: each cursor is built from what its class does.
+</p>
 
-An animated mouse cursor for every class in World of Warcraft: drawn light that follows your mouse and answers your clicks. No pictures standing on the screen, no clutter; each cursor is built from what its class does.
+<p align="center">
+  <a href="https://www.curseforge.com/wow/addons/mouse-cursor-aurelia">CurseForge</a> ·
+  <a href="../../releases/latest">Download</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="../../issues">Report a problem</a>
+</p>
 
-## What it does
+---
+
+## Highlights
 
 - **17 cursors for all 13 classes.** Mage and Death Knight have one for each spec.
-- **Automatic:** every character gets the cursor of its own class (and spec). Or click any class in the settings window and keep that one everywhere.
-- **Yours to trim:** each cursor is made of 4 to 6 parts (the Paladin's wing, its hammer, the Druid's Moonfire, the blood on a Blood Death Knight's path...). Switch off the ones you do not want.
-- **It answers you:** a click does something, holding a button does something else, letting go after a long hold something more.
-- Size and brightness, hide the game's own arrow (with a helper for clients where it will not hide), only in combat, hide while you turn the camera, a minimap button.
-- **Light:** at rest a cursor is drawn about 30 times a second, and it draws more sparingly when the frame rate is low. Parts that are switched off cost nothing.
-- Every setting is kept: for every character, after the game is closed, and when the addon is updated.
+- **Automatic.** Every character gets the cursor of its own class and spec. Or click any class in the settings window and keep that one everywhere.
+- **Yours to trim.** Each cursor is made of 4 to 6 parts (the Paladin's wing, its hammer, the Druid's Moonfire, the blood on a Blood Death Knight's path...). Switch off the ones you do not want.
+- **It answers you.** A click does something, holding a button does something else, letting go after a long hold something more.
+- **Light.** At rest a cursor is drawn about 30 times a second, low frame rates get a sparing mode, and parts that are switched off cost nothing.
+- **Kept.** Every setting survives closing the game and updating the addon. A damaged settings file mends itself instead of resetting everything.
+- **One download for every client** (see [Game versions](#game-versions)).
 
 ## The cursors
 
-| Class | Cursor |
+![The 17 cursors](docs/cursors.png)
+
+| Class | What it does |
 | --- | --- |
-| Warrior | the point of a sword; a click cuts the screen, three blows are a combo |
-| Paladin | a wing of light, a ribbon of light on the path, a hammer on a click |
-| Hunter | a sight that never turns: four arrowheads that close in while you hold still |
-| Rogue | three blades round the click point, combo points, poison, smoke |
-| Priest | a halo and a wheel of rays; a click is a Holy Nova |
-| Shaman | lightning orbs and arcs; a click is a chain lightning |
-| Mage | Arcane: a star with its charges and missiles. Fire: a living flame. Frost: the heart of a small snowstorm |
-| Warlock | fel fire in shadow, tendrils, two captured souls |
-| Druid | leaves on the wind, fireflies; a click calls Moonfire down |
-| Death Knight | Blood, Frost and Unholy rune circles: blood on the path, frost on the glass, a swarm of plague flies |
-| Monk | jade mist and ripples on water |
-| Demon Hunter | two fel cuts and embers |
-| Evoker | dragon scales and an empower ring |
+| **Warrior** | The point of a sword. A click cuts the screen; three blows are a combo. |
+| **Paladin** | A wing of light, a ribbon of light on the path, a hammer on a click. |
+| **Hunter** | A sight that never turns: four arrowheads close in while you hold still. |
+| **Rogue** | Three blades round the click point, combo points, poison, smoke. |
+| **Priest** | A halo and a wheel of rays. A click is a Holy Nova. |
+| **Shaman** | Lightning orbs and arcs. A click is a chain lightning. |
+| **Mage** | Arcane: a star with its charges and missiles. Fire: a living flame. Frost: the heart of a small snowstorm. |
+| **Warlock** | Fel fire in shadow, tendrils, two captured souls. |
+| **Druid** | Leaves on the wind and fireflies. A click calls Moonfire down. |
+| **Death Knight** | Blood, Frost and Unholy rune circles: blood on the path, frost on the glass, a swarm of plague flies. |
+| **Monk** | Jade mist and ripples on water. |
+| **Demon Hunter** | Two fel cuts and embers. |
+| **Evoker** | Dragon scales and an empower ring. |
 
-## Use
+## It answers you
 
-`/mca` opens the settings (so does the button at the minimap; right-click it to turn the cursor on or off).
+![Rest, click, hold, let go](docs/in-action.png)
 
-Other commands: `/mca on`, `/mca off`, `/mca look <name>` (`/mca look auto` goes back to your class), `/mca scale 0.5-2`, `/mca intensity 0.1-1`, `/mca arrow test`, `/mca center`, `/mca reset`, `/mca status`.
+*Pictures made by running the addon's own drawing code in a test environment, not screenshots from the game.*
+
+## The settings window
+
+Type `/mca`, or click the button at the minimap (right-click it to turn the cursor on or off).
+
+The ring shows the classes your game version has; the others stand in a row under it. **A click on a class puts its cursor on your mouse**, and nothing is shown until you click.
+
+![Settings on WoW Forever](docs/settings.png)
+
+On the right of the window: the cursor's name, a button for each spec (Mage, Death Knight), and two pages.
+
+- **This cursor:** one switch for each part of the cursor, plus size and brightness for that cursor.
+- **Options:** the addon on or off, hide the game's own arrow, click effects, only in combat, hide while you turn the camera, the minimap button.
+
+![Parts and options](docs/settings-parts.png)
+
+If the game's own arrow still shows on top of the cursor, open Options and click **"Arrow still there, or a black square?"**. Game versions differ in how the arrow can be hidden; the helper tries the ways one after the other.
 
 ## Game versions
 
-One download for every current client: Retail (Midnight 12.1.5 / 12.1.7), Mists Classic 5.5.4, Titan Reforged 3.80.2, TBC Anniversary 2.5.6, Classic Era 1.15.9 and WoW Forever 1.60.1. The settings window shows the classes your game version has on the ring and the others under it; every cursor can be used on every version.
+One download for every current client. The settings window adapts: it puts on the ring the classes your game has, and the rest under it. Every cursor can be used on every version.
+
+| Client | Version | Classes on the ring |
+| --- | --- | --- |
+| Retail (Midnight) | 12.1.5 (and the 12.1.7 PTR) | 13 |
+| Mists of Pandaria Classic | 5.5.4 | 11 |
+| Titan Reforged (Wrath) | 3.80.2 | 10 |
+| Burning Crusade Anniversary | 2.5.6 | 9 |
+| Classic Era | 1.15.9 | 9 |
+| WoW Forever | 1.60.1 | 9 |
+
+![Settings on retail](docs/settings-retail.png)
+
+Developed and played on WoW Forever. The other clients use the same code and the window adapts to the classes each game has. If something looks off on yours, please report it with your game version.
 
 ## Install
 
-Get it from CurseForge, or take the zip of a [release](../../releases) and put the folder `MouseCursorAurelia` into `Interface/AddOns`. Keep the folder's name: the game keeps the settings under it.
+1. Get it from [CurseForge](https://www.curseforge.com/wow/addons/mouse-cursor-aurelia), or take the zip of the [latest release](../../releases/latest).
+2. Put the folder `MouseCursorAurelia` into `World of Warcraft/<your game version>/Interface/AddOns/`. Keep the folder's name: the game keeps your settings under it.
+3. Restart the game (or `/reload`), log in, and type `/mca`.
 
-## For developers
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/mca` | open or close the settings |
+| `/mca on` / `/mca off` | turn the cursor on or off |
+| `/mca look <name>` | pick a cursor (`/mca look auto` goes back to your class) |
+| `/mca scale 0.5-2` | size |
+| `/mca intensity 0.1-1` | brightness |
+| `/mca arrow test` | open the helper for the game's own arrow |
+| `/mca center` | bring the settings window back to the middle of the screen |
+| `/mca reset` | back to the defaults |
+| `/mca status` | what the addon is doing now |
+
+## Good to know
+
+- Settings live in `AureliaCursorDB` (one account-wide file).
+- The addon only draws. It never touches your spells, actions or the game's cursor beyond hiding it.
+
+## Development
 
 `sh ci/test.sh` runs the static checks and every simulator test (`tests/t*.lua`, Lua 5.4, a small fake of the game's UI). The pictures are in `Textures.zip`. A new `## Version:` in `MouseCursorAurelia.toc` on `main` releases to CurseForge and GitHub (`ci/release.py`).
 
-MIT license. Part of [Aurelia](https://github.com/pvwvuow/aurelia-emote-wheel).
+---
+
+MIT license. Part of **Aurelia**, together with [Emote Wheel: Aurelia](https://github.com/pvwvuow/aurelia-emote-wheel).
