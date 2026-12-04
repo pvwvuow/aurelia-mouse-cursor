@@ -1,0 +1,312 @@
+diff --git a/Core.lua b/Core.lua
+index aac9cdb..956650f 100644
+--- a/Core.lua
++++ b/Core.lua
+@@ -7,7 +7,7 @@ local ADDON, ns = ...
+ local sqrt, min, max, floor, abs = math.sqrt, math.min, math.max, math.floor, math.abs
+ local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+ ns.TEX = TEX
+-ns.VERSION = "1.0.0"
++ns.VERSION = "1.1.0"
+ ns.afterLogin = {}
+ local HIST = 128                         -- remembered cursor positions
+ 
+@@ -25,7 +25,7 @@ function ns.AddLook(look, class, spec)
+ end
+ 
+ local DB
+-local DEFAULTS = { enabled = true, scale = 1, intensity = 1, combatOnly = false, hideInMouselook = true, hideArrow = true, look = "auto", clicks = true, arrowLayer = "motion", arrowPic = "tga", special = false, draw = "fast", minimapHide = false, minimapAngle = 180 }
++local DEFAULTS = { enabled = true, scale = 1, intensity = 1, combatOnly = false, hideInMouselook = true, hideArrow = true, look = "auto", clicks = true, lead = true, markReturn = true, shakeFind = true, arrowLayer = "motion", arrowPic = "tga", special = false, draw = "fast", minimapHide = false, minimapAngle = 180 }
+ 
+ local host = CreateFrame("Frame", "AureliaCursorFrame", UIParent)
+ host:SetAllPoints(UIParent); host:EnableMouse(false)
+@@ -226,7 +226,7 @@ function fx.gradients() return GRAD end
+ function fx.newTrail(c)
+     local tr = setmetatable({ c = c, under = {}, over = {}, glow = {}, n = 0, len = 0, shown = 0,
+                               x = {}, y = {}, age = {}, d = {}, nx = {}, ny = {}, hw = {},
+-                              px = {}, py = {}, pa = {}, pd = {}, lim = {} }, Trail)
++                              px = {}, py = {}, pa = {}, pd = {}, lim = {}, fold = {}, folds = {} }, Trail)
+     local layer, sub = c.layer or "ARTWORK", c.sub or 0
+     tr.part, tr.off = curPart, false
+     if buildingTrails then buildingTrails[#buildingTrails + 1] = tr end
+@@ -321,6 +321,12 @@ function Trail:Piece(i)
+             if k == 3 then oA, oB = oA * (1 - ramp(ua, 0.86, 1)), oB * (1 - ramp(ub, 0.86, 1)) end
+             aUnder, aOver = max(uA, uB), max(oA, oB)
+         end
++        local F = self.fold
++        local fa, fb = F[a] or 1, F[b] or 1
++        if fa < 1 or fb < 1 then
++            uA, uB, oA, oB = uA * fa, uB * fb, oA * fa, oB * fb
++            aUnder, aOver = max(uA, uB), max(oA, oB)
++        end
+         local alx, aly, arx, ary = X[a] + NX[a] * HW[a], Y[a] + NY[a] * HW[a], X[a] - NX[a] * HW[a], Y[a] - NY[a] * HW[a]
+         local blx, bly, brx, bry = X[b] + NX[b] * HW[b], Y[b] + NY[b] * HW[b], X[b] - NX[b] * HW[b], Y[b] - NY[b] * HW[b]
+         -- which stretch of the picture lies on this piece of path
+@@ -358,7 +364,8 @@ function Trail:Glow(i)
+     if c.smooth then wa, wb = min(wa, max(self.lim[a], HW[a])), min(wb, max(self.lim[b], HW[b])) end
+     fx.quad(glow, X[a] + NX[a] * wa, Y[a] + NY[a] * wa, X[b] + NX[b] * wb, Y[b] + NY[b] * wb,
+                   X[a] - NX[a] * wa, Y[a] - NY[a] * wa, X[b] - NX[b] * wb, Y[b] - NY[b] * wb)
+-    shade(glow, g[1], g[2], g[3], g[4] * (1 - min(1, A[a] / c.time)) ^ 1.5 * all, g[4] * (1 - min(1, A[b] / c.time)) ^ 1.5 * all)
++    local F = self.fold
++    shade(glow, g[1], g[2], g[3], g[4] * (1 - min(1, A[a] / c.time)) ^ 1.5 * all * (F[a] or 1), g[4] * (1 - min(1, A[b] / c.time)) ^ 1.5 * all * (F[b] or 1))
+     glow:Show()
+ end
+ -- Between two full rebuilds (on a screen faster than 75 frames a second) only the piece at the cursor is moved to
+@@ -487,6 +494,31 @@ function Trail:Update()
+             LIM[i] = (turn > 0.02) and 0.9 * sqrt(dx * dx + dy * dy) / turn or 1e6
+         end
+     end
++    if not c.smooth then
++        -- 1.1.0: the side the strip is measured to stays the same through a turn right back. Otherwise the two
++        -- edges swap there and the piece is drawn twisted, a hard-edged bow of light (a smooth strip did this already).
++        for i = 1, m do
++            if NX[i] * NX[i - 1] + NY[i] * NY[i - 1] < 0 then NX[i], NY[i] = -NX[i], -NY[i] end
++        end
++    end
++    -- 1.1.0: where the path turns right back (a mouse shaken from side to side) the strip would end there in a
++    -- straight cut across it, a hard edge of light. It fades out towards such a point instead.
++    local F, folds, nf = self.fold, self.folds, 0
++    for i = 1, m - 1 do
++        local ax, ay, bx, by = X[i - 1] - X[i], Y[i - 1] - Y[i], X[i] - X[i + 1], Y[i] - Y[i + 1]
++        local la, lb = ax * ax + ay * ay, bx * bx + by * by
++        if la > 1e-6 and lb > 1e-6 and (ax * bx + ay * by) < -0.3 * sqrt(la * lb) then nf = nf + 1; folds[nf] = D[i] end
++    end
++    -- the strip fades out over about its own width before such a point, and comes back as far after it
++    local reach = max(4, c.width * S * 0.7)
++    for i = 0, m do
++        local f = 1
++        for k = 1, nf do
++            local d = abs(D[i] - folds[k])
++            if d < reach then f = min(f, d / reach) end
++        end
++        F[i] = f * f * (3 - 2 * f)
++    end
+     local half, head = c.width * S * 0.5, c.head * S
+     self.all = all
+     for i = 0, m do HW[i] = self:Width(i, half, head) end
+@@ -1264,7 +1296,7 @@ function ns.Trying() return trying end
+ -- Every option back to how a new player finds it. What was found out about this game version (how its arrow can be
+ -- hidden) is kept: that is not the player's choice.
+ function ns.ResetAll()
+-    for _, k in ipairs({ "enabled", "scale", "intensity", "combatOnly", "hideInMouselook", "hideArrow", "clicks", "look", "minimapHide" }) do DB[k] = DEFAULTS[k] end
++    for _, k in ipairs({ "enabled", "scale", "intensity", "combatOnly", "hideInMouselook", "hideArrow", "clicks", "look", "minimapHide", "lead", "markReturn", "shakeFind" }) do DB[k] = DEFAULTS[k] end
+     DB.looks, DB.mage, DB.dk = {}, nil, nil
+     DB.off, DB.variant = {}, {}                  -- every part of every cursor is back
+     for _, l in pairs(ns.looks) do ns.ApplyParts(l) end
+@@ -1384,6 +1416,76 @@ local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 100
+ local awake, owed, lastX, lastY = AWAKE, 0, -1, -1
+ function ns.RestReport() return (awake <= 0) and "resting: drawn 30 times a second" or "awake: drawn every frame" end
+ local raiseIn = 0
++
++-- 1.1.0: three things the other cursor addons taught.
++-- Catch up: what an addon draws reaches the screen a frame after the mouse was read, so on the move it trails
++-- the mouse. It is put ahead by most of the last frame's movement (nothing at all once the mouse stops).
++local LEAD, LEAD_MAX = 0.75, 90
++local prevX, prevY
++-- Where the cursor comes back: while a mouse button turns the camera the game hides its cursor, and so does this
++-- addon. A small star then marks where the cursor will be again (after a short moment: a quick right click shows nothing).
++local mark = CreateFrame("Frame", nil, UIParent)
++mark:SetSize(64, 64); mark:EnableMouse(false); onTop(mark, 1); mark:Hide()
++local markGlow = mark:CreateTexture(nil, "OVERLAY", nil, 6)
++markGlow:SetTexture(TEX .. "flare.tga"); markGlow:SetBlendMode("ADD"); markGlow:SetAllPoints(mark)
++local markDot = mark:CreateTexture(nil, "OVERLAY", nil, 7)
++markDot:SetTexture(TEX .. "dot.tga"); markDot:SetPoint("CENTER"); markDot:SetSize(6, 6)
++local lookX, lookY, lookFor, markA, markT = nil, nil, 0, 0, 0
++local function markUpdate(turning, dt)
++    if turning and DB.markReturn and lookX then lookFor = lookFor + dt else lookFor = 0 end
++    local want = (lookFor > 0.18) and 1 or 0
++    if want == 0 and markA <= 0 then return end
++    if want > 0 and not mark:IsShown() then
++        local es = UIParent:GetEffectiveScale()
++        local s = 34 * DB.scale
++        mark:SetSize(s, s); markDot:SetSize(max(4, 6 * DB.scale), max(4, 6 * DB.scale))
++        mark:ClearAllPoints(); mark:SetPoint("CENTER", UIParent, "BOTTOMLEFT", lookX / es, lookY / es)
++        mark:SetAlpha(0); markA = 0; mark:Show()
++    end
++    markA = markA + (want - markA) * min(1, dt * (want > 0 and 10 or 14))
++    if want == 0 and markA < 0.02 then markA = 0; mark:Hide(); return end
++    markT = markT + dt
++    local breathe = 0.82 + 0.18 * math.sin(markT * 3)
++    markGlow:SetVertexColor(1, 0.82, 0.42, 0.7 * breathe)
++    markDot:SetVertexColor(1, 0.97, 0.88, 0.9)
++    mark:SetAlpha(markA * DB.intensity)
++end
++-- Shake to find: wave the mouse quickly from side to side and the cursor swells for a moment, with a ring that
++-- spreads out of it, so it is found at once on a busy screen.
++local shake = { dir = 0, run = 0, n = 0, since = 9, cool = 0, t = -1 }
++local pulse = host:CreateTexture(nil, "OVERLAY", nil, 6)
++if pulse.SetSnapToPixelGrid then pulse:SetSnapToPixelGrid(false) end
++pulse:SetTexture(TEX .. "ring.tga"); pulse:SetBlendMode("ADD"); pulse:Hide()
++local pulseOn = false
++local function shakeFeel(dx, dt)
++    shake.since, shake.cool = shake.since + dt, max(0, shake.cool - dt)
++    if shake.since > 0.4 then shake.n = 0 end
++    local s = (dx > 0.5 and 1) or (dx < -0.5 and -1) or 0
++    if s ~= 0 then
++        if s ~= shake.dir then
++            if shake.run >= 30 then shake.n, shake.since = shake.n + 1, 0 end
++            shake.dir, shake.run = s, 0
++        end
++        shake.run = shake.run + abs(dx)
++    end
++    if shake.n >= 4 and shake.cool <= 0 and DB.shakeFind then
++        shake.n, shake.cool, shake.t = 0, 1.6, 0
++    end
++end
++-- 0 .. 1: how much bigger the cursor is drawn now (it swells in a tenth of a second and settles in one)
++local function shakeSwell(dt)
++    if shake.t < 0 then return 0 end
++    shake.t = shake.t + dt
++    local t = shake.t
++    if t > 1.25 then shake.t = -1; return 0 end
++    if t < 0.1 then return t / 0.1 end
++    if t < 0.35 then return 1 end
++    local u = (t - 0.35) / 0.9
++    return 1 - u * u * (3 - 2 * u)
++end
++function ns.ShakeTest() shake.t, shake.cool = 0, 1.6 end
++local napping = false
++function ns.Wake() napping = false end
+ local function frame(_, dt)
+     if not look then arrow(false); return end    -- no look: the game's arrow is not kept hidden either
+     if dt <= 0 then return end
+@@ -1405,8 +1507,19 @@ local function frame(_, dt)
+     local es = UIParent:GetEffectiveScale()
+     local mx, my = GetCursorPosition()
+     local cx, cy = mx / es, my / es
++    local rdx, rdy = 0, 0                        -- how far the mouse really moved since the last frame
++    if prevX then rdx, rdy = cx - prevX, cy - prevY end
++    prevX, prevY = cx, cy
+     fx.W, fx.H = host:GetWidth() or 0, host:GetHeight() or 0
+     local on, want = shouldShow()
++    local turning = on and not want and IsMouselooking and IsMouselooking() and true or false
++    if not turning then lookX, lookY = mx, my end           -- the cursor comes back here after a camera turn
++    markUpdate(turning, dt)
++    napping = (not on) and fade < 0.01 and markA <= 0 and not ns.windowOpen
++    if want then shakeFeel(rdx, dt) else shake.n, shake.run = 0, 0 end
++    if DB.lead and want and rdx * rdx + rdy * rdy < LEAD_MAX * LEAD_MAX then
++        cx, cy = cx + rdx * LEAD, cy + rdy * LEAD
++    end
+     -- the arrow stays hidden while the camera is turned: let go of it then and it is back for a moment afterwards (0.14 did)
+     arrow(on and DB.hideArrow, dt)
+     if want and fade < 0.02 then                 -- coming back: start at the cursor, nothing streaks across the screen
+@@ -1425,7 +1538,7 @@ local function frame(_, dt)
+     liveDraw(fade * DB.intensity)
+ 
+     poll(); polled = true
+-    if cx ~= lastX or cy ~= lastY or fade < 1 or fx.charge > 0 or buttonsBusy() or ns.windowOpen then awake = AWAKE
++    if cx ~= lastX or cy ~= lastY or fade < 1 or fx.charge > 0 or buttonsBusy() or ns.windowOpen or shake.t >= 0 then awake = AWAKE
+     else awake = awake - dt end
+     lastX, lastY = cx, cy
+     local step = (awake <= 0) and REST_STEP or (fx.lean and LEAN_STEP) or 0
+@@ -1442,7 +1555,16 @@ local function frame(_, dt)
+     fx.vy = fx.vy + ((cy - fx.cy) / dt - fx.vy) * k
+     fx.speed = sqrt(fx.vx * fx.vx + fx.vy * fx.vy)
+     fx.cx, fx.cy = cx, cy
+-    fx.scale, fx.intensity = DB.scale, DB.intensity
++    local swell = shakeSwell(dt)
++    fx.scale, fx.intensity = DB.scale * (1 + 0.9 * swell), DB.intensity
++    if shake.t >= 0 then
++        local t = shake.t
++        local r = (40 + 260 * min(1, t / 0.7)) * DB.scale
++        local a = max(0, 1 - t / 0.7)
++        fx.rect(pulse, cx, cy, r, r, 0, 1)
++        pulse:SetVertexColor(1, 0.84, 0.46, 0.75 * a * a)
++        if not pulseOn then pulseOn = true; pulse:Show() end
++    elseif pulseOn then pulseOn = false; pulse:Hide() end
+     remember(cx, cy)
+     buttons(dt, want and not (fx.live and not look.liveAware))
+     if fx.live and not look.liveAware then
+@@ -1450,13 +1572,24 @@ local function frame(_, dt)
+         for _, tx in ipairs(look.textures) do tx:Hide() end
+         local ds = max(8, 10 * fx.scale)
+         fx.rect(coreDot, cx, cy, ds, ds, 0, 1)
+-        coreDot:SetVertexColor(1, 1, 1, 1); coreDot:Show()
++        coreDot:SetVertexColor(1, 1, 1, 1)
++        if not coreDot.vis then coreDot.vis = true; coreDot:Show() end
+         return
+     end
+-    coreDot:Hide()
++    if coreDot.vis then coreDot.vis = false; coreDot:Hide() end
+     look.Update(fx, dt)
+ end
++-- 1.1.0: while the cursor is off (switched off, or only in combat and out of it) nothing has to follow the mouse:
++-- it is looked at five times a second instead of every frame, and combat wakes it at once.
++local nap = 0
+ local function OnUpdate(self, dt)
++    if napping then
++        nap = nap + dt
++        if nap < 0.2 then return end
++        dt, nap = nap, 0
++        return frame(self, dt)
++    end
++    nap = 0
+     if not clockMs then return frame(self, dt) end
+     local t0 = clockMs()
+     frame(self, dt)
+@@ -1514,6 +1647,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
+             end
+         end
+         if type(DB) == "table" then pcall(clean, DB, 0) end
++    elseif event == "PLAYER_REGEN_DISABLED" then
++        ns.Wake()
+     elseif event == "PLAYER_ENTERING_WORLD" then
+         for i = 1, live.used do live.frames[i].reload = true end     -- after a loading screen the effect is started again
+     elseif DB then
+@@ -1522,7 +1657,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
+ end)
+ ev:RegisterEvent("PLAYER_LOGIN")
+ for _, name in ipairs({ "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED",
+-                        "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP", "UPDATE_MOUSEOVER_UNIT", "PLAYER_LOGOUT" }) do
++                        "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP", "UPDATE_MOUSEOVER_UNIT", "PLAYER_LOGOUT", "PLAYER_REGEN_DISABLED" }) do
+     pcall(ev.RegisterEvent, ev, name)            -- these do not exist on every client
+ end
+ 
+@@ -1572,6 +1707,13 @@ SlashCmdList.AURELIACURSOR = function(msg)
+         elseif arg == "soft" then say("the game now draws its cursor itself (its Hardware Cursor setting is off). If nothing changes: /reload. Back: /mca arrow hard")
+         else say("the game's Hardware Cursor setting is on again") end
+         if ns.RefreshPanel then ns.RefreshPanel() end
++    elseif (cmd == "lead" or cmd == "mark" or cmd == "shake") and (arg == "on" or arg == "off") then
++        local k = ({ lead = "lead", mark = "markReturn", shake = "shakeFind" })[cmd]
++        DB[k] = (arg == "on")
++        say(({ lead = "catch up with the mouse", mark = "mark where the cursor comes back after a camera turn", shake = "shake to find" })[cmd] .. ": " .. arg)
++        if ns.RefreshPanel then ns.RefreshPanel() end
++    elseif cmd == "shake" and arg == "test" then
++        ns.ShakeTest()
+     elseif cmd == "clicks" and (arg == "on" or arg == "off") then
+         DB.clicks = (arg == "on")
+         say(DB.clicks and "the look answers mouse clicks" or "the look no longer answers mouse clicks")
+@@ -1640,7 +1782,7 @@ SlashCmdList.AURELIACURSOR = function(msg)
+     elseif cmd == "" or cmd == "config" or cmd == "options" or cmd == "settings" then
+         if ns.TogglePanel then ns.TogglePanel() else say("the settings window is not available") end
+     else
+-        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
++        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
+         say("/mca (opens the settings window) | reset | center | status | live on|off | model list | model <number> [size] | model reset")
+     end
+ end
+diff --git a/UI.lua b/UI.lua
+index 066a71a..abbec13 100644
+--- a/UI.lua
++++ b/UI.lua
+@@ -690,7 +690,7 @@ local function build()
+         parts[#parts + 1] = c
+         f.checks[name] = c
+         f.switches[#f.switches + 1] = c
+-        y = y + 37
++        y = y + 29
+         return c
+     end
+     local function flag(name, label, tip, after)
+@@ -706,8 +706,11 @@ local function build()
+     f.fix = fix
+     y = y + 23
+     flag("clicks", "Answer my clicks", "Every cursor does something when you click, and something else when you hold a button down.")
++    flag("lead", "Keep up with the mouse", "On the move the cursor is drawn a frame ahead, so it does not trail behind your mouse. Turn it off if it feels jumpy.")
++    flag("shakeFind", "Shake to find", "Wave the mouse quickly from side to side and the cursor swells for a moment, with a ring around it.")
+     flag("combatOnly", "Only while I am in combat", "Outside combat the game's own arrow is shown. While this window is open you see the cursor all the same.")
+     flag("hideInMouselook", "Hide while I turn the camera", "The cursor fades away while a mouse button is held to look around, as the game's arrow does.")
++    flag("markReturn", "Mark where it comes back", "While you turn the camera a small star shows where the cursor will be when you let go.")
+     switch("minimap", "Button at the minimap", function() return not db.minimapHide end,
+         function(v) db.minimapHide = not v; if ns.MinimapUpdate then ns.MinimapUpdate() end end,
+         "The small round button at the edge of the minimap. Without it, /mca opens this window.")

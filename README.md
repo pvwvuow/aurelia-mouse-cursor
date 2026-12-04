@@ -22,13 +22,15 @@
 - **Automatic.** Every character gets the cursor of its own class and spec. Or click any class in the settings window and keep that one everywhere.
 - **Yours to trim.** Each cursor is made of 4 to 6 parts (the Paladin's wing, its hammer, the Druid's Moonfire, the blood on a Blood Death Knight's path...). Switch off the ones you do not want.
 - **It answers you.** A click does something, holding a button does something else, letting go after a long hold something more.
-- **Light.** At rest a cursor is drawn about 30 times a second, low frame rates get a sparing mode, and parts that are switched off cost nothing.
+- **Easy to find.** Shake the mouse quickly and the cursor swells for a moment with a ring around it. While you turn the camera, a small star marks where the cursor will come back.
+- **Right on the mouse.** On the move it is drawn ahead by the frame it would otherwise trail behind, and exactly on the mouse when it stops.
+- **Light.** At rest a cursor is drawn about 30 times a second, low frame rates get a sparing mode, parts that are switched off cost nothing, and while the cursor is off (or waiting for combat) the addon looks at the mouse five times a second instead of every frame.
 - **Kept.** Every setting survives closing the game and updating the addon. A damaged settings file mends itself instead of resetting everything.
 - **One download for every client** (see [Game versions](#game-versions)).
 
 ## The cursors
 
-![The 17 cursors](docs/cursors.png)
+![The 17 cursors](https://media.forgecdn.net/attachments/2332/538/cursors.png)
 
 | Class | What it does |
 | --- | --- |
@@ -48,7 +50,7 @@
 
 ## It answers you
 
-![Rest, click, hold, let go](docs/in-action.png)
+![Rest, click, hold, let go](https://media.forgecdn.net/attachments/2332/541/in-action.png)
 
 *Pictures made by running the addon's own drawing code in a test environment, not screenshots from the game.*
 
@@ -63,7 +65,7 @@ The ring shows the classes your game version has; the others stand in a row unde
 On the right of the window: the cursor's name, a button for each spec (Mage, Death Knight), and two pages.
 
 - **This cursor:** one switch for each part of the cursor, plus size and brightness for that cursor.
-- **Options:** the addon on or off, hide the game's own arrow, click effects, only in combat, hide while you turn the camera, the minimap button.
+- **Options:** the addon on or off, hide the game's own arrow, show clicks, keep up with the mouse, shake to find, only in combat, hide while you turn the camera, mark where it comes back, the minimap button.
 
 ![Parts and options](docs/settings-parts.png)
 
@@ -102,6 +104,9 @@ Developed and played on WoW Forever. The other clients use the same code and the
 | `/mca scale 0.5-2` | size |
 | `/mca intensity 0.1-1` | brightness |
 | `/mca arrow test` | open the helper for the game's own arrow |
+| `/mca shake on` / `off` / `test` | shake to find (test shows it once) |
+| `/mca mark on` / `off` | the star where the cursor comes back after a camera turn |
+| `/mca lead on` / `off` | draw the cursor ahead by the frame it trails behind |
 | `/mca center` | bring the settings window back to the middle of the screen |
 | `/mca reset` | back to the defaults |
 | `/mca status` | what the addon is doing now |

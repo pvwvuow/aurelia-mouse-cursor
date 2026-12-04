@@ -2,10 +2,10 @@
 # Static checks, then every simulator test (tests/t*.lua) in a fake WoW environment.
 # The pictures live in Textures.zip; one test reads one of them, so they are unpacked first.
 set -e
+changed=""
 
 # One time only: the files were first uploaded all in one folder. Put each where it belongs
-# (and the three dot files, which the browser saved as "download"), then save that on main.
-# Runs on a push and on "Run workflow" (a release that already exists is never made twice).
+# (and the three dot files, which the browser saved as "download").
 if [ -f check.py ] && [ ! -f ci/check.py ]; then
   echo "tidy: moving the uploaded files into ci/, tests/ and docs/"
   mkdir -p ci tests docs
@@ -18,14 +18,32 @@ if [ -f check.py ] && [ ! -f ci/check.py ]; then
   mv env.lua envkinds.lua envui.lua fontw.lua tests/
   for f in t[0-9]*.lua; do mv "$f" tests/; done
   mv banner.png icon.png settings.png settings-retail.png settings-parts.png curseforge.md docs/
-  for f in cursors.png in-action.png; do [ -f "$f" ] && mv "$f" docs/; done
-  if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-    git config user.name "github-actions[bot]"
-    git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-    git add -A
-    git commit -q -m "Put the files in their folders (ci, tests, docs)"
-    git push -q origin HEAD:main
-  fi
+  for f in cursors.png in-action.png; do if [ -f "$f" ]; then mv "$f" docs/; fi; done
+  changed="Put the files in their folders (ci, tests, docs)"
+fi
+
+# A code update sent as a patch (ci/<version>.patch, with the blob ids the files must have afterwards in
+# ci/<version>.ids): applied once, checked to the byte, then saved on main without the patch.
+for p in ci/*.patch; do
+  [ -f "$p" ] || continue
+  ids="${p%.patch}.ids"
+  echo "applying $p"
+  sed 's/^$/ /' "$p" > /tmp/mca.patch
+  git apply /tmp/mca.patch
+  while read -r file want; do
+    got=$(git hash-object "$file")
+    if [ "$got" != "$want" ]; then echo "FAILED: $file came out as $got, not $want"; exit 1; fi
+  done < "$ids"
+  rm -f "$p" "$ids"
+  changed="${changed:+$changed; }Apply $(basename "$p" .patch)"
+done
+
+if [ -n "$changed" ] && { [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; }; then
+  git config user.name "github-actions[bot]"
+  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+  git add -A
+  git commit -q -m "$changed"
+  git push -q origin HEAD:main
 fi
 
 python3 ci/check.py
