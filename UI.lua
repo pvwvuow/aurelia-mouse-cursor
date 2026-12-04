@@ -690,7 +690,7 @@ local function build()
         parts[#parts + 1] = c
         f.checks[name] = c
         f.switches[#f.switches + 1] = c
-        y = y + 37
+        y = y + 29
         return c
     end
     local function flag(name, label, tip, after)
@@ -706,8 +706,11 @@ local function build()
     f.fix = fix
     y = y + 23
     flag("clicks", "Answer my clicks", "Every cursor does something when you click, and something else when you hold a button down.")
+    flag("lead", "Keep up with the mouse", "On the move the cursor is drawn a frame ahead, so it does not trail behind your mouse. Turn it off if it feels jumpy.")
+    flag("shakeFind", "Shake to find", "Wave the mouse quickly from side to side and the cursor swells for a moment, with a ring around it.")
     flag("combatOnly", "Only while I am in combat", "Outside combat the game's own arrow is shown. While this window is open you see the cursor all the same.")
     flag("hideInMouselook", "Hide while I turn the camera", "The cursor fades away while a mouse button is held to look around, as the game's arrow does.")
+    flag("markReturn", "Mark where it comes back", "While you turn the camera a small star shows where the cursor will be when you let go.")
     switch("minimap", "Button at the minimap", function() return not db.minimapHide end,
         function(v) db.minimapHide = not v; if ns.MinimapUpdate then ns.MinimapUpdate() end end,
         "The small round button at the edge of the minimap. Without it, /mca opens this window.")
