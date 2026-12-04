@@ -1,0 +1,13 @@
+package-as: MouseCursorAurelia
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - tests
+  - docs
+  - ci
+  - Textures.zip
+  - .gitattributes
+  - .gitignore

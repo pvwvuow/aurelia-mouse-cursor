@@ -1,0 +1,30 @@
+## Interface: 11509, 20506, 38002, 50504, 120105, 120107, 16001
+## Title: Mouse Cursor: Aurelia
+## Notes: An animated mouse cursor for every class: drawn light that follows your mouse and answers your clicks. /mca
+## Version: 1.0.0
+## Author: Aurelia
+## SavedVariables: AureliaCursorDB
+## IconTexture: Interface\AddOns\MouseCursorAurelia\Textures\logo.tga
+## X-License: MIT
+## Category: Interface Enhancements
+
+Core.lua
+UI.lua
+Minimap.lua
+Look_DK_Blood.lua
+Look_DK_Frost.lua
+Look_DK_Unholy.lua
+Look_Mage_Arcane.lua
+Look_Mage_Fire.lua
+Look_Mage_Frost.lua
+Look_Paladin.lua
+Look_Warrior.lua
+Look_Hunter.lua
+Look_Rogue.lua
+Look_Priest.lua
+Look_Shaman.lua
+Look_Warlock.lua
+Look_Druid.lua
+Look_Monk.lua
+Look_DemonHunter.lua
+Look_Evoker.lua
