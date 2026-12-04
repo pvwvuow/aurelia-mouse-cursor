@@ -6,6 +6,7 @@
 ## SavedVariables: AureliaCursorDB
 ## IconTexture: Interface\AddOns\MouseCursorAurelia\Textures\logo.tga
 ## X-License: MIT
+## X-Curse-Project-ID: 1851225
 ## Category: Interface Enhancements
 
 Core.lua
