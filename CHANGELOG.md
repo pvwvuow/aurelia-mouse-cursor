@@ -2,13 +2,15 @@
 
 ## 1.2.3
 
-The cursor follows the mouse on every frame of the screen, and costs less.
+The cursor follows the mouse on every frame of the screen, and costs about half.
 
 - **As smooth as the screen:** since 1.2.2 a cursor on the move could be drawn only about 60 times a second, and on a 144 or 165 Hz screen it then looked like 60. Now the pieces that belong to the cursor (its point, its rings, its wings) hang on one carrier that is put on the mouse on every frame the game draws, with a single call. They are at the mouse at 60, 144 or 240 frames a second alike.
-- **Lighter:** because of that the look itself (its motion, its trail, its sparks) no longer has to be drawn on every frame. On the move it is drawn about 60 times a second at any frame rate, and about 35 times in sparing mode and with "Light on the CPU". A click or a held button is drawn at 60 for a moment.
+- **Lighter:** because of that the look itself (its motion, its trail, its sparks) no longer has to be drawn on every frame. On the move it is drawn about 60 times a second at any frame rate, and about 35 times in sparing mode and with "Light on the CPU".
 - Which picture belongs to the cursor and which lies in the world (a trail, sparks left behind) is seen from how it moves: nothing had to change in the looks, and they look the same.
 - **Trails stay on the cursor:** on the frames in between, the first piece of a trail is stretched to the mouse (two corners, nothing else), so no gap opens behind a fast cursor.
-- In sparing mode a slow trail takes still fewer pieces (a piece may be about 14 pixels long, it was 11) and is built anew at every drawing.
+- **A trail takes as many pieces as its length needs:** behind a fast mouse a trail took every one of its points, however short that made its pieces. The Paladin's ribbon was 38 pieces of 3 pixels, each sent to the game anew at every drawing, and that was most of what a cursor on the move cost. Now a piece is about 11 pixels long at any speed (14 in sparing mode): a third of the pieces for the Paladin, about half for the other trails. A trail with fewer points is smoothed more gently, so it keeps the shape of the full one (measured on circles, zigzags and slow curves: less than a pixel apart on average). `/mca test ribbon points 1` shows the full one, to compare by eye.
+- **Drawn by the clock:** when to draw the look went by a count of frames, and that count came out too low whenever the frames were uneven: a sparing cursor was then drawn about 50 times a second, not 35. It now goes by the time since the last drawing.
+- **Paladin:** the motes are moved at every drawing of a sparing cursor (at 144 frames a second they were moved at every second one only, 18 times a second).
 - "Light on the CPU" now says what it does: the look is drawn about 35 times a second on the move and 22 at rest; its own pieces still follow the mouse on every frame.
 - If a picture is ever out of place, `/mca draw box` draws everything the older way (and please report it).
 
