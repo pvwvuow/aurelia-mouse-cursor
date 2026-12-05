@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.2
+
+Much lighter on the CPU, and the same to look at.
+
+- **A picture that only moves costs one call:** most of a cursor (its ring, its dot, the pieces that keep their angle) is now moved by its middle, one call to the game instead of four. What turns or changes its form all the time is drawn by its corners as before. On the Hunter on the move that is less than half the calls.
+- **The budget follows the frame rate:** the addon allowed itself 0.5 ms a frame before it went sparing, which is 7% of a frame at 144 frames a second. Now it is 1% of a frame at any frame rate.
+- **Sparing mode really spares:** a cursor on the move is then drawn about 60 times a second, whatever the frame rate (it was 100, which did nothing below 100 frames a second), and its trails take fewer points: a slow one every 2nd or 4th point, so that a piece stays about 10 pixels long and the strip keeps its shape.
+- Trails no longer send a shading or a stretch of picture the game already has, do their sums with fewer calls, and do not draw glow too faint to see.
+- An upright picture (a dot, a ring, a glow, a mote) goes straight to its place and size, without the corner work a turned one needs.
+- **Paladin:** its rising motes are moved about 30 times a second instead of at every drawing (the hammer's burst still at every drawing); they drift slowly, so they look the same at a third to half the cost.
+- The game's own spell effects no longer leave a little garbage behind every frame.
+- `/mca` help is readable again: the chat took a "|" before a letter as a code and ate letters ("hide|showest|softard").
+- `/mca status` shows the cost as a share of the frame, the way the game's addon list does; `/mca profile` measures five seconds and says where the time went (the look, its trails, everything else, for the Paladin each of its parts, and for every trail its head, shape and pieces).
+- `/mca test ribbon` (for this session only): `rate 15` to `45` builds trails that many times a second, `glow off` drops their soft glow, `points 1`, `2` or `4` takes every point, every 2nd or every 4th. To try a lighter trail by eye; `auto` puts each back.
+
 ## 1.2.1
 
 A part that is switched off is now really off.

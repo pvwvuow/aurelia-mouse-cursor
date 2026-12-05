@@ -1,7 +1,7 @@
 ## Interface: 11509, 20506, 38002, 50504, 120105, 120107, 16001
 ## Title: Mouse Cursor: Aurelia
 ## Notes: An animated mouse cursor for every class: drawn light that follows your mouse and answers your clicks. /mca
-## Version: 1.2.1
+## Version: 1.2.2
 ## Author: Aurelia
 ## SavedVariables: AureliaCursorDB
 ## IconTexture: Interface\AddOns\MouseCursorAurelia\Textures\logo.tga
