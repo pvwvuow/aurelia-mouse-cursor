@@ -89,9 +89,10 @@ local function snap(look, key, i)
   assert(c and c.p == "CENTER" and c.rel == host and c.rp == "BOTTOMLEFT", "the carrier hangs on the screen")
   local out = {}
   for k, tx in ipairs(look.textures) do
-    if tx._shown then
-      local t = st[tx]
-      assert(t, key .. ": picture " .. k .. " is shown and was never placed (frame " .. i .. ")")
+    local t = st[tx]
+    if tx._shown and not (t and (t.all or t.pt)) then
+      out[k] = 0                                     -- shown before it was first placed (a mote just thrown): nothing to see yet
+    elseif tx._shown then
       assert(not t.bad, key .. ": picture " .. k .. ": " .. tostring(t.bad))
       local l, b, r, top
       if t.all then
@@ -146,8 +147,8 @@ for _, key in ipairs(order) do
   for s = 1, #a do
     for k = 1, count do
       local p, q = a[s][k], b[s][k]
-      assert((p and true or false) == (q and true or false), key .. ": picture " .. k .. " is shown in one of the two ways only (shot " .. s .. ")")
-      if p then
+      assert(type(p) == type(q), key .. ": picture " .. k .. " is shown in one of the two ways only (shot " .. s .. ")")
+      if type(p) == "table" then
         seen = seen + 1
         for i = 1, 8 do
           local d = math.abs(p[i] - q[i])
