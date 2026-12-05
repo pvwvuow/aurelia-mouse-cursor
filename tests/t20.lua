@@ -33,7 +33,8 @@ SlashCmdList.AURELIACURSOR("on"); ok(power.on == true and power.label._text == "
 local mb = AureliaCursorMinimapButton
 mb._scripts.OnClick(mb, "RightButton"); ok(DB.enabled == false and power.on == false, "the minimap button moves it too")
 power:Click(); ok(DB.enabled == true, "and back on")
--- light on the CPU: on the move about 60 drawings a second at 144 fps, about 22 at rest
+-- 1.2.3: on the move the look is drawn about 60 times a second at 144 fps (its own pieces ride on the carrier and
+-- follow the mouse on every frame); light on the CPU: about 35 on the move, about 22 at rest
 win:Hide()
 NS.SetLook("paladin")
 local draws = 0
@@ -44,15 +45,18 @@ moving(300); draws = 0; moving(144)
 local full = draws
 DB.light = true; moving(300); draws = 0; moving(144)
 local light = draws
-ok(full >= 140 and light >= 55 and light <= 75, "light: about 60 a second on the move, not 144: " .. full .. " -> " .. light)
+ok(full >= 68 and full <= 76 and light >= 33 and light <= 39, "at 144 fps on the move: about 60 a second, light about 35: " .. full .. " -> " .. light)
 tick(host, 300, 1 / 144); draws = 0; tick(host, 144, 1 / 144)
 ok(draws >= 18 and draws <= 25, "light at rest: about 22 a second: " .. draws)
 DB.light = false; moving(300); draws = 0; tick(host, 60, 1 / 60)
 draws = 0; moving(60)
--- at 60 fps light skips nothing
-DB.light = true; local d0 = draws
+-- without light every frame is drawn at 60 fps; with it every second one
+local d0 = draws
 for i = 1, 120 do mx = 600 + 300 * math.sin(i / 20); tick(host, 1, 1 / 60) end
-ok(draws - d0 >= 118, "light at 60 fps: every frame is drawn: " .. (draws - d0))
+ok(draws - d0 >= 118, "60 fps: every frame is drawn: " .. (draws - d0))
+DB.light = true; d0 = draws
+for i = 1, 120 do mx = 600 + 300 * math.sin(i / 20); tick(host, 1, 1 / 60) end
+ok(draws - d0 >= 58 and draws - d0 <= 62, "light at 60 fps: every second frame is drawn: " .. (draws - d0))
 -- the Paladin's shaft of light can be switched off, and the Druid's Moonfire leaves no rain when it is off
 DB.light = false
 NS.SetLook("paladin")

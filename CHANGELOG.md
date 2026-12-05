@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.3
+
+The cursor follows the mouse on every frame of the screen, and costs less.
+
+- **As smooth as the screen:** since 1.2.2 a cursor on the move could be drawn only about 60 times a second, and on a 144 or 165 Hz screen it then looked like 60. Now the pieces that belong to the cursor (its point, its rings, its wings) hang on one carrier that is put on the mouse on every frame the game draws, with a single call. They are at the mouse at 60, 144 or 240 frames a second alike.
+- **Lighter:** because of that the look itself (its motion, its trail, its sparks) no longer has to be drawn on every frame. On the move it is drawn about 60 times a second at any frame rate, and about 35 times in sparing mode and with "Light on the CPU". A click or a held button is drawn at 60 for a moment.
+- Which picture belongs to the cursor and which lies in the world (a trail, sparks left behind) is seen from how it moves: nothing had to change in the looks, and they look the same.
+- **Trails stay on the cursor:** on the frames in between, the first piece of a trail is stretched to the mouse (two corners, nothing else), so no gap opens behind a fast cursor.
+- In sparing mode a slow trail takes still fewer pieces (a piece may be about 14 pixels long, it was 11) and is built anew at every drawing.
+- "Light on the CPU" now says what it does: the look is drawn about 35 times a second on the move and 22 at rest; its own pieces still follow the mouse on every frame.
+- If a picture is ever out of place, `/mca draw box` draws everything the older way (and please report it).
+
 ## 1.2.2
 
 Much lighter on the CPU, and the same to look at.
