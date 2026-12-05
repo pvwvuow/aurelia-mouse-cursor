@@ -11,6 +11,7 @@ Much lighter on the CPU, and the same to look at.
 - An upright picture (a dot, a ring, a glow, a mote) goes straight to its place and size, without the corner work a turned one needs.
 - **Paladin:** its rising motes are moved about 30 times a second instead of at every drawing (the hammer's burst still at every drawing); they drift slowly, so they look the same at a third to half the cost.
 - The game's own spell effects no longer leave a little garbage behind every frame.
+- `/mca` help is readable again: the chat took a "|" before a letter as a code and ate letters ("hide|showest|softard").
 - `/mca status` shows the cost as a share of the frame, the way the game's addon list does; `/mca profile` measures five seconds and says where the time went (the look, its trails, everything else, for the Paladin each of its parts, and for every trail its head, shape and pieces).
 
 ## 1.2.1

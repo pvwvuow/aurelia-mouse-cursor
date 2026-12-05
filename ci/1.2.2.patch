@@ -425,6 +425,17 @@ diff --git a/Core.lua b/Core.lua
 -        say("cost: " .. ns.CostReport())
 +        say("cost: " .. ns.CostReport() .. ns.CostShare())
          say("now: " .. ns.RestReport())
+@@ -1880,5 +2094,8 @@
+     else
+-        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | light on|off | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
+-        say("/mca (opens the settings window) | reset | center | status | live on|off | model list | model <number> [size] | model reset")
++        -- 1.2.2: in the game's chat a "|" before a letter starts a code (|t a picture, |h a link, ...) and ate the
++        -- letters after it ("hide|showest|softard"). Every "|" is doubled, which the chat shows as one.
++        local function plain(s) return (s:gsub("|", "||")) end
++        say(plain("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | light on|off | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>"))
++        say(plain("/mca (opens the settings window) | reset | center | status | profile | draw fast|box | live on|off | model list | model <number> [size] | model reset"))
+     end
+ end
 diff --git a/Look_Paladin.lua b/Look_Paladin.lua
 --- a/Look_Paladin.lua
 +++ b/Look_Paladin.lua
