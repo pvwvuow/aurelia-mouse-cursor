@@ -7,11 +7,11 @@ Much lighter on the CPU, and the same to look at.
 - **A picture that only moves costs one call:** most of a cursor (its ring, its dot, the pieces that keep their angle) is now moved by its middle, one call to the game instead of four. What turns or changes its form all the time is drawn by its corners as before. On the Hunter on the move that is less than half the calls.
 - **The budget follows the frame rate:** the addon allowed itself 0.5 ms a frame before it went sparing, which is 7% of a frame at 144 frames a second. Now it is 1% of a frame at any frame rate.
 - **Sparing mode really spares:** a cursor on the move is then drawn about 60 times a second, whatever the frame rate (it was 100, which did nothing below 100 frames a second), and its trails take fewer points.
-- Trails no longer send a shading or a stretch of picture the game already has.
+- Trails no longer send a shading or a stretch of picture the game already has, do their sums with fewer calls, and do not draw glow too faint to see.
 - An upright picture (a dot, a ring, a glow, a mote) goes straight to its place and size, without the corner work a turned one needs.
 - **Paladin:** its rising motes are moved about 30 times a second instead of at every drawing (the hammer's burst still at every drawing); they drift slowly, so they look the same at a third to half the cost.
 - The game's own spell effects no longer leave a little garbage behind every frame.
-- `/mca status` shows the cost as a share of the frame, the way the game's addon list does; `/mca profile` measures five seconds and says where the time went (the look, its trails, everything else, and for the Paladin each of its parts).
+- `/mca status` shows the cost as a share of the frame, the way the game's addon list does; `/mca profile` measures five seconds and says where the time went (the look, its trails, everything else, for the Paladin each of its parts, and for every trail its head, shape and pieces).
 
 ## 1.2.1
 

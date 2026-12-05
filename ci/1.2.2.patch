@@ -174,7 +174,17 @@ diff --git a/Core.lua b/Core.lua
      if not CAN_BEND then ux, uy = 0, 1 end       -- this client cannot turn pictures: draw it upright
 +    if FAST and ux == 0 and uy == 1 and w > 0.01 and h > 0.01 and not tx.qpin then return upright(tx, x, y, w, h) end
      local rx, ry = uy * w * 0.5, -ux * w * 0.5
-@@ -205,3 +302,9 @@
+@@ -217,3 +314,8 @@
+ local STATES, EDGE = 4, 0.5 / 256
+-local function ramp(v, a, b) return min(1, max(0, (v - a) / (b - a))) end
++-- 1.2.2: the same as min(1, max(0, ...)) (a number that is no number gives 0, as before), without two calls a time
++local function ramp(v, a, b)
++    local r = (v - a) / (b - a)
++    if not (r > 0) then return 0 elseif r > 1 then return 1 end
++    return r
++end
+ 
+@@ -240,3 +342,9 @@
          if not GRAD and tx.SetGradientAlpha and pcall(tx.SetGradientAlpha, tx, "VERTICAL", 1, 1, 1, 1, 1, 1, 1, 1) then GRAD = 2 end
      end
 +    if GRAD then                         -- 1.2.2: the same shading as last time is not sent again
@@ -184,7 +194,7 @@ diff --git a/Core.lua b/Core.lua
 +        tx.qga, tx.qgb, tx.qgr, tx.qgg, tx.qgl = aa, ab, r, g, b
 +    end
      if GRAD == 1 then                    -- the younger end of a piece is its upper edge
-@@ -225,2 +328,10 @@
+@@ -262,2 +370,10 @@
 +-- 1.2.2: the stretch of the picture that lies on a piece is not sent again while it stays the same (to 1/10000)
 +local function coords(tx, u0, u1, v0, v1)
 +    local d = v0 - (tx.qv0 or -9); if d < 0 then d = -d end
@@ -195,7 +205,7 @@ diff --git a/Core.lua b/Core.lua
 +end
  function fx.gradients() return GRAD end
  function fx.newTrail(c)
-@@ -235,5 +346,7 @@
+@@ -272,5 +388,7 @@
      for i = 1, c.segs do
 -        if c.glow then tr.glow[i] = fx.new(layer, sub - 1, "streak", "ADD") end
 +        -- 1.2.2: a trail's pieces change their form every time they are drawn: they are always pinned (see fx.quad)
@@ -204,17 +214,43 @@ diff --git a/Core.lua b/Core.lua
          tr.over[i] = fx.new(layer, sub + 1, c.tex, c.blend)
 +        tr.under[i].qpin, tr.over[i].qpin = true, true
      end
-@@ -330,3 +443,3 @@
+@@ -330,3 +448,3 @@
              local u0, u1 = (k - 1) / STATES + EDGE, k / STATES - EDGE
 -            under:SetTexCoord(u0, v0, u0, v1, u1, v0, u1, v1)
 +            coords(under, u0, u1, v0, v1)
              fx.quad(under, alx, aly, blx, bly, arx, ary, brx, bry)
-@@ -340,3 +453,3 @@
+@@ -340,3 +458,3 @@
              local u0, u1 = k / STATES + EDGE, (k + 1) / STATES - EDGE
 -            over:SetTexCoord(u0, v0, u0, v1, u1, v0, u1, v1)
 +            coords(over, u0, u1, v0, v1)
              fx.quad(over, alx, aly, blx, bly, arx, ary, brx, bry)
-@@ -545,20 +658,25 @@
+@@ -375,9 +493,12 @@
+     if i % 2 == 0 or D[a] - D[b] < 0.05 then glow:Hide(); return end
+     local g, all, A, X, Y, NX, NY, HW = c.glow, self.all, self.age, self.x, self.y, self.nx, self.ny, self.hw
++    local F = self.fold
++    local ga = g[4] * (1 - min(1, A[a] / c.time)) ^ 1.5 * all * (F[a] or 1)
++    local gb = g[4] * (1 - min(1, A[b] / c.time)) ^ 1.5 * all * (F[b] or 1)
++    if ga < 0.004 and gb < 0.004 then glow:Hide(); return end       -- 1.2.2: too faint to see: not drawn
+     local wa, wb = HW[a] * g[5], HW[b] * g[5]
+     if c.smooth then wa, wb = min(wa, max(self.lim[a], HW[a])), min(wb, max(self.lim[b], HW[b])) end
+     fx.quad(glow, X[a] + NX[a] * wa, Y[a] + NY[a] * wa, X[b] + NX[b] * wb, Y[b] + NY[b] * wb,
+                   X[a] - NX[a] * wa, Y[a] - NY[a] * wa, X[b] - NX[b] * wb, Y[b] - NY[b] * wb)
+-    local F = self.fold
+-    shade(glow, g[1], g[2], g[3], g[4] * (1 - min(1, A[a] / c.time)) ^ 1.5 * all * (F[a] or 1), g[4] * (1 - min(1, A[b] / c.time)) ^ 1.5 * all * (F[b] or 1))
++    shade(glow, g[1], g[2], g[3], ga, gb)
+     glow:Show()
+@@ -395,4 +516,6 @@
+     local every = fx.lean and 1 / 30 or TRAIL_EVERY
++    fx.lap("ribbon: head")                       -- 1.2.2: /mca profile times the parts of a trail too
+     if self.shown > 0 and self.built and t >= self.built and t - self.built < every - 0.0005 then return self:Head() end
+     self.built = t
++    fx.lap("ribbon: shape")
+ 
+@@ -530,2 +653,3 @@
+     for i = 0, m do HW[i] = self:Width(i, half, head) end
++    fx.lap("ribbon: pieces")
+     for i = 1, m do self:Piece(i) end
+@@ -545,20 +669,25 @@
 +-- 1.2.2: the work is one function made once, not a new one every frame (each of those was left to the garbage collector)
 +local liveAlpha = 0
 +local function liveBody()
@@ -256,7 +292,7 @@ diff --git a/Core.lua b/Core.lua
 +    local good, err = pcall(liveBody)
      if not good then liveOff(err); fx.live = false; ns.liveChanged = true end
  end
-@@ -1215,14 +1333,22 @@
+@@ -1215,14 +1344,22 @@
 -local BUDGET = 0.5                               -- milliseconds a frame
 +-- 1.2.2: the budget is a share of the frame, not a fixed time. 0.5 ms a frame was 7% of a frame at 144 frames a
 +-- second and 12% at 240, and up to that the addon took it.
@@ -283,7 +319,7 @@ diff --git a/Core.lua b/Core.lua
 +    if avg > budget then cost.over, cost.under = cost.over + 1, 0 else cost.over = 0 end
 +    if avg < budget * 0.35 then cost.under = cost.under + 1 end
      -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
-@@ -1240,8 +1366,60 @@
+@@ -1240,8 +1377,60 @@
 -        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points" or "drawn in full")
 +        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points, about 60 drawings a second" or "drawn in full")
 +end
@@ -347,7 +383,7 @@ diff --git a/Core.lua b/Core.lua
 +-- about 60 times a second (1.2.2; it was 100, which spared nothing below 100 frames a second).
 +local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 66
  local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
-@@ -1545,3 +1723,19 @@
+@@ -1545,3 +1734,19 @@
 +    elseif cmd == "profile" then
 +        local started = ns.Profile(function(p)
 +            local fps, all = p.frames / p.time, p.all / p.frames
