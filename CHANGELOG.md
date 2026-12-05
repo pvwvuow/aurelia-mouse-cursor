@@ -4,11 +4,12 @@
 
 Much lighter on the CPU, and the same to look at.
 
-- **A picture that only moves now costs one call to the game instead of four:** most of a cursor (its ring, its dot, the pieces that keep their angle) is moved by its middle. What turns or changes its form all the time, and every piece of a trail, is drawn by its corners as before. On the Hunter on the move that is less than half the calls.
-- **The budget follows the frame rate:** the addon allowed itself 0.5 ms a frame before it spared anything, which is 7% of a frame at 144 frames a second. Now it is 1.8% of a frame at any frame rate (0.3 ms at 60, 0.125 ms at 144); above it the trails take fewer points and the cursor is drawn at most about 100 times a second.
+- **A picture that only moves costs one call:** most of a cursor (its ring, its dot, the pieces that keep their angle) is now moved by its middle, one call to the game instead of four. What turns or changes its form all the time is drawn by its corners as before. On the Hunter on the move that is less than half the calls.
+- **The budget follows the frame rate:** the addon allowed itself 0.5 ms a frame before it went sparing, which is 7% of a frame at 144 frames a second. Now it is 1% of a frame at any frame rate.
+- **Sparing mode really spares:** a cursor on the move is then drawn about 60 times a second, whatever the frame rate (it was 100, which did nothing below 100 frames a second), and its trails take fewer points.
 - Trails no longer send a shading or a stretch of picture the game already has.
-- The game's own spell effects no longer leave garbage behind every frame.
-- `/mca status` shows the cost as a share of the frame too, the way the game's own addon list shows it.
+- The game's own spell effects no longer leave a little garbage behind every frame.
+- `/mca status` shows the cost as a share of the frame, the way the game's addon list does; `/mca profile` measures five seconds and says where the time went (the look, its trails, everything else).
 
 ## 1.2.1
 

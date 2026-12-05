@@ -224,16 +224,18 @@ diff --git a/Core.lua b/Core.lua
 +    local good, err = pcall(liveBody)
      if not good then liveOff(err); fx.live = false; ns.liveChanged = true end
  end
-@@ -1215,14 +1306,20 @@
+@@ -1215,14 +1306,22 @@
 -local BUDGET = 0.5                               -- milliseconds a frame
 +-- 1.2.2: the budget is a share of the frame, not a fixed time. 0.5 ms a frame was 7% of a frame at 144 frames a
 +-- second and 12% at 240, and up to that the addon took it.
-+local SHARE = 0.018                              -- of the time a frame takes: 0.3 ms at 60 frames a second, 0.125 ms at 144
++local SHARE = 0.010                              -- of the time a frame takes: 0.167 ms at 60 frames a second, 0.069 ms at 144
 +local BUDGET_MIN, BUDGET_MAX = 0.06, 0.5         -- milliseconds a frame
  local SLOW_FPS = 30                              -- below this many frames a second the game is taken to be struggling
 -local cost = { sum = 0, frames = 0, last = 0, over = 0, under = 0, peak = 0, slow = 0 }
 +local cost = { sum = 0, frames = 0, last = 0, over = 0, under = 0, peak = 0, slow = 0, budget = 0.3 }
++local prof                                       -- 1.2.2: /mca profile, while it measures (see ns.Profile)
  local function costAdd(ms, dt)
++    if prof then prof.tick(ms, dt) end
      cost.sum, cost.frames = cost.sum + ms, cost.frames + 1
      if ms > cost.peak then cost.peak = ms end
      cost.last = cost.last + dt
@@ -249,16 +251,67 @@ diff --git a/Core.lua b/Core.lua
 +    if avg > budget then cost.over, cost.under = cost.over + 1, 0 else cost.over = 0 end
 +    if avg < budget * 0.35 then cost.under = cost.under + 1 end
      -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
-@@ -1240,3 +1337,8 @@
-         fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points" or "drawn in full")
- end
+@@ -1240,8 +1339,47 @@
+-        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points" or "drawn in full")
++        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points, about 60 drawings a second" or "drawn in full")
++end
 +-- 1.2.2: the same as a share of the frame, the way the game's own addon list shows it
 +function ns.CostShare()
 +    if not (cost.avg and cost.fps) then return "" end
 +    return string.format(" (%.2f%% of the frame, budget %.3f ms)", cost.avg * cost.fps / 10, cost.budget)
 +end
++-- 1.2.2: /mca profile: for five seconds, where this addon's time goes: the whole frame, the look's drawing and its
++-- trails. Measured only then (the look and the trails are timed by stand-ins that are taken away afterwards).
++function ns.Profile(done)
++    if not clockMs then return false end
++    if prof then return true end
++    local l = look
++    local p = { all = 0, look = 0, trails = 0, frames = 0, draws = 0, time = 0 }
++    local rawUpdate, rawTrail = l and l.Update, rawget(Trail, "Update")
++    if rawUpdate then
++        l.Update = function(...)
++            local t0 = clockMs()
++            rawUpdate(...)
++            p.look, p.draws = p.look + clockMs() - t0, p.draws + 1
++        end
++    end
++    if rawTrail then
++        Trail.Update = function(...)
++            local t0 = clockMs()
++            local a, b, c = rawTrail(...)
++            p.trails = p.trails + clockMs() - t0
++            return a, b, c
++        end
++    end
++    function p.tick(ms, dt)
++        p.all, p.frames, p.time = p.all + ms, p.frames + 1, p.time + dt
++        if p.time < 5 then return end
++        prof = nil
++        if rawUpdate then l.Update = rawUpdate end
++        if rawTrail then Trail.Update = rawTrail end
++        done(p)
++    end
++    prof = p
++    return true
+ end
  -- 0.26: a cursor that lies still is drawn 30 times a second instead of every frame: nothing has to follow the mouse
-@@ -1545,3 +1647,3 @@
+ -- then, and what moves by itself (a flame, a spark) looks the same. A move, a click or a held button wakes it at
+ -- once, and it stays awake until what they started has played out. In sparing mode a cursor on the move is drawn
+--- at most 100 times a second (that matters above 100 frames a second only).
+-local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 100
++-- about 60 times a second (1.2.2; it was 100, which spared nothing below 100 frames a second).
++local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 66
+ local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
+@@ -1545,3 +1683,12 @@
++    elseif cmd == "profile" then
++        local started = ns.Profile(function(p)
++            local fps, all = p.frames / p.time, p.all / p.frames
++            local each = (p.draws > 0) and p.look / p.draws or 0
++            local trails = (p.draws > 0) and p.trails / p.draws or 0
++            say(string.format("profile: %.3f ms a frame (%.2f%% of the frame) at %.0f frames a second; the look drawn %.0f times a second, %.3f ms each (of it trails %.3f ms); everything else %.3f ms a frame",
++                all, all * fps / 10, fps, p.draws / p.time, each, trails, (p.all - p.look) / p.frames))
++        end)
++        say(started and "profile: measuring for five seconds, move the mouse as you play ..." or "profile: this game version cannot measure it")
      elseif cmd == "status" then
 -        say("cost: " .. ns.CostReport())
 +        say("cost: " .. ns.CostReport() .. ns.CostShare())
