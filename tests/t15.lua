@@ -1,5 +1,6 @@
 -- 0.26: a cursor that lies still is drawn 30 times a second; a move, a click or a held button wakes it at once.
--- A game that runs slowly is spared; above 100 frames a second a spared cursor is drawn at most 100 times a second.
+-- A game that runs slowly is spared. 1.2.3: a spared cursor on the move is drawn about 35 times a second, at any
+-- frame rate; its own pieces still follow the mouse on every frame (they ride on the carrier).
 local MS, n, base = 0.05, 0, 0
 local mx, my, down, EVENTS = 600, 400, false, true
 local calls, sum, clicks, host, ev
@@ -38,7 +39,9 @@ assert(status("now: "):find("resting"))
 c2, s2 = count(288, 144); assert(c2 >= 56 and c2 <= 62 and math.abs(s2 - 2) < 0.04, "at 144 frames a second too: " .. c2 .. " " .. s2)
 c2, s2 = count(60, 30); assert(c2 == 60, "a game at 30 frames a second loses nothing: " .. c2)
 c2, s2 = count(40, 20); assert(c2 == 40 and math.abs(s2 - 2) < 1e-6)
-run(120)
+-- (those slow seconds switched sparing mode on: twelve good seconds switch it off again, and what follows is about
+-- a cursor that is not spared)
+run(720); assert(not NS.fx.lean, "sparing mode is over")
 -- a move wakes it in that very frame, and it stays awake until what the move started is over
 mx = mx + 1; c = count(1); assert(c == 1, "the frame of the move")
 c = count(60); assert(c == 60, "still awake a second later: " .. c)
@@ -85,8 +88,9 @@ run(240, 60); assert(not NS.fx.lean and status("cost: "):find("drawn in full"))
 run(50, 20); assert(NS.fx.lean, "2.5 seconds at 20 frames a second: sparing"); assert(status("cost: "):find("sparing"))
 assert(count(40, 20) == 40, "sparing at 20 frames a second: still every frame")
 run(300, 60); assert(NS.fx.lean, "not back at once"); run(500, 60); assert(not NS.fx.lean, "back when the game runs well again")
--- over the budget at 144 frames a second: at most 100 drawn a second
+-- over the budget: about 35 drawings a second, at 144 frames a second and at 60, and no time is lost
 MS = 0.9; run(144 * 3, 144); assert(NS.fx.lean)
-local c3, s3 = count(144 * 2, 144); assert(c3 == 144, "every second frame: " .. c3); assert(math.abs(s3 - 2) < 0.02)
-MS = 0.9; local c4 = count(120, 60); assert(c4 == 120, "at 60 frames a second nothing is left out: " .. c4)
+local c3, s3 = count(144 * 2, 144); assert(c3 == 72, "at 144 frames a second every fourth frame: " .. c3); assert(math.abs(s3 - 2) < 0.02)
+MS = 0.9; local c4, s4 = count(120, 60); assert(c4 == 60, "at 60 frames a second every second frame: " .. c4); assert(math.abs(s4 - 2) < 0.02)
+assert(status("now: "):find("follow the mouse on every frame", 1, true), "and the status line says that the cursor still follows the mouse")
 io.write("T15 ok\n")

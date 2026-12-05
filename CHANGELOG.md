@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.3
+
+The cursor follows the mouse on every frame of the screen, and costs less.
+
+- **As smooth as the screen:** since 1.2.2 a cursor on the move could be drawn only about 60 times a second, and on a 144 or 165 Hz screen it then looked like 60. Now the pieces that belong to the cursor (its point, its rings, its wings) hang on one carrier that is put on the mouse on every frame the game draws, with a single call. They are at the mouse at 60, 144 or 240 frames a second alike.
+- **Lighter:** because of that the look itself (its motion, its trail, its sparks) no longer has to be drawn on every frame. On the move it is drawn about 60 times a second at any frame rate, and about 30 to 35 times in sparing mode and with "Light on the CPU".
+- Which picture belongs to the cursor and which lies in the world (a trail, sparks left behind) is seen from how it moves: nothing had to change in the looks, and they look the same.
+- **Trails stay on the cursor:** on the frames in between, the first piece of a trail is stretched to the mouse (two corners, nothing else), so no gap opens behind a fast cursor.
+- **A trail takes as many pieces as its length needs:** behind a fast mouse a trail took every one of its points, however short that made its pieces. The Paladin's ribbon was 38 pieces of 3 pixels, each sent to the game anew at every drawing, and that was most of what a cursor on the move cost. Now a piece is about 11 pixels long at any speed (14 in sparing mode): a third of the pieces for the Paladin, about half for the other trails. A trail with fewer points is smoothed more gently, so it keeps the shape of the full one (measured on circles, zigzags and slow curves: less than a pixel apart on average). `/mca test ribbon points 1` shows the full one, to compare by eye.
+- **The cheaper way to put a picture, measured in your game:** a picture can be put by its place and size or by its four corners, and which costs less differs between game versions (on many, a new place or size costs several times what a corner does, and the sparks and motes of a look get new ones all the time). It is measured once when the game starts, in a millisecond or two, and the cheaper way is used. The picture on the screen is the same either way (a test compares every picture of all 17 looks). `/mca status` says which way is in use and what was measured.
+- **Less to do on every frame:** the scale and size of the screen are asked of the game four times a second instead of on every frame, and in a game that tells of its mouse buttons itself they are asked for on every eighth frame only. Five calls a frame less.
+- **Drawn by the clock:** when to draw the look went by a count of frames, and that count came out too low whenever the frames were uneven: a sparing cursor was then drawn about 50 times a second, not 35. It now goes by the time since the last drawing.
+- **Paladin:** the motes are moved at every drawing of a sparing cursor (at 144 frames a second they were moved at every second one only, 18 times a second), and are not even gone through on a drawing they are not moved on.
+- "Light on the CPU" now says what it does: the look is drawn about 35 times a second on the move and 22 at rest; its own pieces still follow the mouse on every frame.
+- If a picture is ever out of place, `/mca draw box` draws everything the older way (and please report it).
+
 ## 1.2.2
 
 Much lighter on the CPU, and the same to look at.

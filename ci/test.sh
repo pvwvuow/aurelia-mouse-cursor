@@ -4,6 +4,36 @@
 set -e
 changed=""
 
+# Puts one file on the branch test-builds under the given name (a newer one of the same name replaces it).
+put_on_test_builds() {
+  parent=""
+  if git fetch -q origin test-builds 2>/dev/null; then parent=$(git rev-parse FETCH_HEAD); fi
+  export GIT_INDEX_FILE=/tmp/mca-test-builds.index
+  rm -f "$GIT_INDEX_FILE"
+  if [ -n "$parent" ]; then git read-tree "$parent"; else git read-tree --empty; fi
+  blob=$(git hash-object -w "$1")
+  git update-index --add --cacheinfo 100644 "$blob" "$2"
+  tree=$(git write-tree)
+  unset GIT_INDEX_FILE
+  if [ -n "$parent" ]; then
+    commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit-tree "$tree" -p "$parent" -m "$3")
+  else
+    commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit-tree "$tree" -m "$3")
+  fi
+  git push -q origin "$commit:refs/heads/test-builds"
+}
+
+# On a pull request the run itself is done by a second copy of this script, and what it printed is kept on the
+# branch test-builds as test-log-pr<number>.txt: a test that fails can then be read without opening the run.
+if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ -z "$MCA_INNER" ]; then
+  pr=$(python3 -c "import json, os; print(json.load(open(os.environ['GITHUB_EVENT_PATH']))['number'])")
+  status=0
+  MCA_INNER=1 sh "$0" > /tmp/mca-log.txt 2>&1 || status=$?
+  cat /tmp/mca-log.txt
+  put_on_test_builds /tmp/mca-log.txt "test-log-pr$pr.txt" "Test log of pull request $pr" || echo "(the log could not be saved)"
+  exit $status
+fi
+
 # One time only: the files were first uploaded all in one folder. Put each where it belongs
 # (and the three dot files, which the browser saved as "download").
 if [ -f check.py ] && [ ! -f ci/check.py ]; then
@@ -49,12 +79,15 @@ fi
 python3 ci/check.py
 python3 -c "import zipfile; zipfile.ZipFile('Textures.zip').extractall('.')"
 LUA=${LUA:-lua5.4}
+failed=""
 for t in tests/t[0-9]*.lua; do
-  if ! $LUA "$t" > /tmp/mca-test.out 2>&1; then
-    echo "FAILED: $t"; tail -25 /tmp/mca-test.out; exit 1
+  if $LUA "$t" > /tmp/mca-test.out 2>&1; then
+    echo "ok $t"
+  else
+    echo "FAILED: $t"; tail -40 /tmp/mca-test.out; failed="$failed $t"
   fi
-  echo "ok $t"
 done
+if [ -n "$failed" ]; then echo "tests that failed:$failed"; exit 1; fi
 echo "all tests passed"
 
 # A pull request also gets a zip to try in the game before anything is released. It is put on the branch
@@ -64,20 +97,6 @@ if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
   zip=$(ls dist/*.zip | head -1)
   pr=$(python3 -c "import json, os; print(json.load(open(os.environ['GITHUB_EVENT_PATH']))['number'])")
   name="$(basename "$zip" .zip)-pr$pr.zip"
-  parent=""
-  if git fetch -q origin test-builds 2>/dev/null; then parent=$(git rev-parse FETCH_HEAD); fi
-  export GIT_INDEX_FILE=/tmp/mca-test-builds.index
-  rm -f "$GIT_INDEX_FILE"
-  if [ -n "$parent" ]; then git read-tree "$parent"; else git read-tree --empty; fi
-  blob=$(git hash-object -w "$zip")
-  git update-index --add --cacheinfo 100644 "$blob" "$name"
-  tree=$(git write-tree)
-  unset GIT_INDEX_FILE
-  if [ -n "$parent" ]; then
-    commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit-tree "$tree" -p "$parent" -m "Test build $name")
-  else
-    commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit-tree "$tree" -m "Test build $name")
-  fi
-  git push -q origin "$commit:refs/heads/test-builds"
+  put_on_test_builds "$zip" "$name" "Test build $name"
   echo "test build: https://github.com/$GITHUB_REPOSITORY/raw/test-builds/$name"
 fi
