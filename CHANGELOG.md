@@ -2,7 +2,7 @@
 
 ## 1.2.3
 
-The cursor follows the mouse on every frame of the screen, and costs about half.
+The cursor follows the mouse on every frame of the screen, and costs less.
 
 - **As smooth as the screen:** since 1.2.2 a cursor on the move could be drawn only about 60 times a second, and on a 144 or 165 Hz screen it then looked like 60. Now the pieces that belong to the cursor (its point, its rings, its wings) hang on one carrier that is put on the mouse on every frame the game draws, with a single call. They are at the mouse at 60, 144 or 240 frames a second alike.
 - **Lighter:** because of that the look itself (its motion, its trail, its sparks) no longer has to be drawn on every frame. On the move it is drawn about 60 times a second at any frame rate, and about 30 to 35 times in sparing mode and with "Light on the CPU".
