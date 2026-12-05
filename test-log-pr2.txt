@@ -12,18 +12,12 @@ ok tests/t19.lua
 ok tests/t2.lua
 ok tests/t20.lua
 ok tests/t21.lua
-FAILED: tests/t22.lua
-lua5.4: tests/t22.lua:94: paladin: picture 134 is shown and was never placed (frame 27)
-stack traceback:
-	[C]: in function 'assert'
-	tests/t22.lua:94: in upvalue 'snap'
-	tests/t22.lua:129: in local 'play'
-	tests/t22.lua:142: in main chunk
-	[C]: in ?
+ok tests/t22.lua
 ok tests/t4.lua
 ok tests/t5.lua
 ok tests/t6.lua
 ok tests/t7.lua
 ok tests/t8.lua
 ok tests/t9.lua
-tests that failed: tests/t22.lua
+all tests passed
+test build: https://github.com/pvwvuow/aurelia-mouse-cursor/raw/test-builds/MouseCursorAurelia-1.2.3-pr2.zip
