@@ -1,2 +1,29 @@
 applying ci/1.2.3.patch
-FAILED: CHANGELOG.md came out as 5f3d60c31140fad30491cbaf62fd544c555ffc9a, not dde6660d3554bfe3b10a2ed5bc02c9936b6a28b1
+static checks ok: version 1.2.3, 20 files in the TOC, 88 pictures
+ok tests/t1.lua
+ok tests/t11.lua
+ok tests/t13.lua
+ok tests/t14.lua
+ok tests/t15.lua
+ok tests/t16.lua
+ok tests/t17.lua
+ok tests/t18.lua
+ok tests/t19.lua
+ok tests/t2.lua
+ok tests/t20.lua
+ok tests/t21.lua
+FAILED: tests/t22.lua
+lua5.4: tests/t22.lua:94: paladin: picture 134 is shown and was never placed (frame 27)
+stack traceback:
+	[C]: in function 'assert'
+	tests/t22.lua:94: in upvalue 'snap'
+	tests/t22.lua:129: in local 'play'
+	tests/t22.lua:142: in main chunk
+	[C]: in ?
+ok tests/t4.lua
+ok tests/t5.lua
+ok tests/t6.lua
+ok tests/t7.lua
+ok tests/t8.lua
+ok tests/t9.lua
+tests that failed: tests/t22.lua
