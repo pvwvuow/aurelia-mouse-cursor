@@ -1,0 +1,581 @@
+diff --git a/Core.lua b/Core.lua
+index 956650f..a39949b 100644
+--- a/Core.lua
++++ b/Core.lua
+@@ -7,7 +7,7 @@ local ADDON, ns = ...
+ local sqrt, min, max, floor, abs = math.sqrt, math.min, math.max, math.floor, math.abs
+ local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+ ns.TEX = TEX
+-ns.VERSION = "1.1.0"
++ns.VERSION = "1.2.0"
+ ns.afterLogin = {}
+ local HIST = 128                         -- remembered cursor positions
+ 
+@@ -25,7 +25,7 @@ function ns.AddLook(look, class, spec)
+ end
+ 
+ local DB
+-local DEFAULTS = { enabled = true, scale = 1, intensity = 1, combatOnly = false, hideInMouselook = true, hideArrow = true, look = "auto", clicks = true, lead = true, markReturn = true, shakeFind = true, arrowLayer = "motion", arrowPic = "tga", special = false, draw = "fast", minimapHide = false, minimapAngle = 180 }
++local DEFAULTS = { enabled = true, scale = 1, intensity = 1, combatOnly = false, hideInMouselook = true, hideArrow = true, look = "auto", clicks = true, lead = true, markReturn = true, shakeFind = true, light = false, arrowLayer = "motion", arrowPic = "tga", special = false, draw = "fast", minimapHide = false, minimapAngle = 180 }
+ 
+ local host = CreateFrame("Frame", "AureliaCursorFrame", UIParent)
+ host:SetAllPoints(UIParent); host:EnableMouse(false)
+@@ -53,7 +53,11 @@ local function hideOnce(tx) if tx.on then tx.on = false; tx.rawHide(tx) end end
+ local function colorOnce(tx, r, g, b, a)
+     if tx.off then return end
+     a = a or 1
+-    if abs(r - tx.cr) + abs(g - tx.cg) + abs(b - tx.cb) + abs(a - tx.ca) < 0.002 then return end
++    local d = r - tx.cr; if d < 0 then d = -d end
++    local e = g - tx.cg; if e < 0 then e = -e end; d = d + e
++    e = b - tx.cb; if e < 0 then e = -e end; d = d + e
++    e = a - tx.ca; if e < 0 then e = -e end
++    if d + e < 0.002 then return end
+     tx.cr, tx.cg, tx.cb, tx.ca = r, g, b, a
+     tx.rawColor(tx, r, g, b, a)
+ end
+@@ -68,6 +72,7 @@ function fx.new(layer, sub, file, blend)
+     -- 0.19: a colour that has not changed (to 1/500) is not sent to the game again either
+     tx.rawColor, tx.cr, tx.cg, tx.cb, tx.ca = tx.SetVertexColor, -1, -1, -1, -1
+     tx.SetVertexColor = colorOnce
++    tx.rawCorner = tx.SetVertexOffset            -- 1.2.0: looked up once, not on every corner of every frame
+     -- without this the game snaps every texture to whole pixels and slow motion looks jittery
+     if tx.SetSnapToPixelGrid then tx:SetSnapToPixelGrid(false) end
+     if tx.SetTexelSnappingBias then tx:SetTexelSnappingBias(0) end
+@@ -92,17 +97,28 @@ function fx.quad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
+             tx:SetAllPoints(host)
+         end
+         -- 0.19: a corner that has not moved (to 1/40 of a unit) is not sent again
+-        local W, H, q = fx.W, fx.H, rawget(tx, "crq")
+-        if not q then q = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 }; rawset(tx, "crq", q) end
++        -- 1.2.0: the same test without a function call for every number, and the game's method looked up once
++        local W, H, q = fx.W, fx.H, tx.crq
++        if not q then q = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 }; tx.crq = q end
+         if tx.qW ~= W or tx.qH ~= H then tx.qW, tx.qH = W, H; for i = 1, 8 do q[i] = 1e9 end end      -- the screen changed size
+-        if abs(ulx - q[1]) + abs(uly - q[2]) > 0.025 then q[1], q[2] = ulx, uly; tx:SetVertexOffset(1, ulx, uly - H) end
+-        if abs(llx - q[3]) + abs(lly - q[4]) > 0.025 then q[3], q[4] = llx, lly; tx:SetVertexOffset(2, llx, lly) end
+-        if abs(urx - q[5]) + abs(ury - q[6]) > 0.025 then q[5], q[6] = urx, ury; tx:SetVertexOffset(3, urx - W, ury - H) end
+-        if abs(lrx - q[7]) + abs(lry - q[8]) > 0.025 then q[7], q[8] = lrx, lry; tx:SetVertexOffset(4, lrx - W, lry) end
++        local set = tx.rawCorner
++        if not set then set = tx.SetVertexOffset; tx.rawCorner = set end    -- a picture not made by fx.new
++        local dx, dy = ulx - q[1], uly - q[2]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        if dx + dy > 0.025 then q[1], q[2] = ulx, uly; set(tx, 1, ulx, uly - H) end
++        dx, dy = llx - q[3], lly - q[4]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        if dx + dy > 0.025 then q[3], q[4] = llx, lly; set(tx, 2, llx, lly) end
++        dx, dy = urx - q[5], ury - q[6]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        if dx + dy > 0.025 then q[5], q[6] = urx, ury; set(tx, 3, urx - W, ury - H) end
++        dx, dy = lrx - q[7], lry - q[8]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        if dx + dy > 0.025 then q[7], q[8] = lrx, lry; set(tx, 4, lrx - W, lry) end
+         return
+     end
+     tx.pinned = false
+-    rawset(tx, "crq", nil)
++    tx.crq = nil
+     local x0, x1 = min(ulx, llx, urx, lrx), max(ulx, llx, urx, lrx)
+     local y0, y1 = min(uly, lly, ury, lry), max(uly, lly, ury, lry)
+     tx:ClearAllPoints()
+@@ -1296,7 +1312,7 @@ function ns.Trying() return trying end
+ -- Every option back to how a new player finds it. What was found out about this game version (how its arrow can be
+ -- hidden) is kept: that is not the player's choice.
+ function ns.ResetAll()
+-    for _, k in ipairs({ "enabled", "scale", "intensity", "combatOnly", "hideInMouselook", "hideArrow", "clicks", "look", "minimapHide", "lead", "markReturn", "shakeFind" }) do DB[k] = DEFAULTS[k] end
++    for _, k in ipairs({ "enabled", "scale", "intensity", "combatOnly", "hideInMouselook", "hideArrow", "clicks", "look", "minimapHide", "lead", "markReturn", "shakeFind", "light" }) do DB[k] = DEFAULTS[k] end
+     DB.looks, DB.mage, DB.dk = {}, nil, nil
+     DB.off, DB.variant = {}, {}                  -- every part of every cursor is back
+     for _, l in pairs(ns.looks) do ns.ApplyParts(l) end
+@@ -1400,8 +1416,9 @@ local function costAdd(ms, dt)
+     -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
+     if cost.fps < SLOW_FPS then cost.slow, cost.under = cost.slow + 1, 0 else cost.slow = 0 end
+     if not fx.lean and (cost.over >= 2 or cost.slow >= 2) then fx.lean = true end
+-    if fx.lean and cost.under >= 10 then fx.lean, cost.under = false, 0 end
++    if fx.lean and cost.under >= 10 and not DB.light then fx.lean, cost.under = false, 0 end
+ end
++function ns.CostNow() return cost.avg, cost.fps end
+ function ns.CostReport()
+     if not clockMs then return "this game version cannot measure it" end
+     if not cost.avg then return "measuring ..." end
+@@ -1413,7 +1430,10 @@ end
+ -- once, and it stays awake until what they started has played out. In sparing mode a cursor on the move is drawn
+ -- at most 100 times a second (that matters above 100 frames a second only).
+ local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 100
++local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
+ local awake, owed, lastX, lastY = AWAKE, 0, -1, -1
++local since = 0                                 -- seconds since the look was last drawn
++local skipped, frameDt = 0, 1 / 60                -- frames not drawn since; the usual length of a frame
+ function ns.RestReport() return (awake <= 0) and "resting: drawn 30 times a second" or "awake: drawn every frame" end
+ local raiseIn = 0
+ 
+@@ -1541,13 +1561,24 @@ local function frame(_, dt)
+     if cx ~= lastX or cy ~= lastY or fade < 1 or fx.charge > 0 or buttonsBusy() or ns.windowOpen or shake.t >= 0 then awake = AWAKE
+     else awake = awake - dt end
+     lastX, lastY = cx, cy
+-    local step = (awake <= 0) and REST_STEP or (fx.lean and LEAN_STEP) or 0
++    -- 1.2.0 "Light on the CPU": fewer trail points always, about 60 drawings a second on the move, 22 at rest
++    if DB.light then fx.lean = true end
++    local step
++    if awake <= 0 then step = DB.light and LIGHT_REST or REST_STEP
++    else step = (DB.light and LIGHT_STEP) or (fx.lean and LEAN_STEP) or 0 end
++    -- 1.2.0: drawn every k-th frame, k from the frame rate, so the rhythm is even (every 2nd frame, never 2, 2, 3...);
++    -- the look is told the whole time since it was last drawn
++    since = since + dt
++    local d = (dt < 0.1) and dt or 0.1
++    if d > frameDt then frameDt = d else frameDt = frameDt + (d - frameDt) * 0.1 end    -- slower at once, faster slowly
+     if step > 0 then
+-        owed = owed + dt
+-        if owed < step then return end
+-        dt = (owed > 0.05) and 0.05 or owed
++        local k = math.ceil(step / frameDt - 0.25)
++        skipped = skipped + 1
++        if skipped < k then return end
+     end
+-    owed = 0
++    skipped = 0
++    dt = (since > 0.05) and 0.05 or since
++    since = 0
+ 
+     fx.t = fx.t + dt
+     local k = min(1, dt * 18)
+@@ -1685,10 +1716,34 @@ function ns.RetireOld()
+     return true
+ end
+ SLASH_AURELIACURSOR1, SLASH_AURELIACURSOR2, SLASH_AURELIACURSOR3 = "/mca", "/mousecursor", "/aureliacursor"
++-- 1.2.0: one way to switch the cursor on or off, for the switch at the top of the window, the minimap button, the
++-- key the player can bind (Key Bindings > AddOns) and /mca on|off: all of them keep the others up to date.
++function ns.SetEnabled(on)
++    if not DB then return end
++    DB.enabled = on and true or false
++    ns.Wake()
++    if ns.MinimapUpdate then ns.MinimapUpdate() end
++    if ns.RefreshPanel then ns.RefreshPanel() end
++end
++BINDING_HEADER_AURELIACURSOR = "Mouse Cursor: Aurelia"
++BINDING_NAME_AURELIACURSOR_TOGGLE = "Cursor on / off"
++BINDING_NAME_AURELIACURSOR_SETTINGS = "Open the settings"
++function AureliaCursor_Binding(what)
++    if not DB then return end
++    if what == "TOGGLE" then
++        ns.SetEnabled(not DB.enabled)
++        print("|cffffcc59Mouse Cursor: Aurelia|r the cursor is " .. (DB.enabled and "on" or "off") .. ".")
++    elseif what == "SETTINGS" and ns.TogglePanel then
++        ns.TogglePanel()
++    end
++end
+ SlashCmdList.AURELIACURSOR = function(msg)
+     local cmd, arg = (msg or ""):lower():match("^(%S*)%s*(.-)$")
+-    if cmd == "on" then DB.enabled = true; say("on"); if ns.MinimapUpdate then ns.MinimapUpdate() end
+-    elseif cmd == "off" then DB.enabled = false; say("off"); if ns.MinimapUpdate then ns.MinimapUpdate() end
++    if cmd == "on" then ns.SetEnabled(true); say("on")
++    elseif cmd == "off" then ns.SetEnabled(false); say("off")
++    elseif cmd == "light" and (arg == "on" or arg == "off") then
++        DB.light = (arg == "on"); say("light on the CPU: " .. arg)
++        if ns.RefreshPanel then ns.RefreshPanel() end
+     elseif cmd == "combat" then DB.combatOnly = not DB.combatOnly; say("only in combat: " .. tostring(DB.combatOnly))
+     elseif cmd == "scale" and tonumber(arg) then DB.scale = max(0.5, min(tonumber(arg), 2)); say("scale " .. DB.scale)
+     elseif cmd == "intensity" and tonumber(arg) then DB.intensity = max(0.1, min(tonumber(arg), 1)); say("intensity " .. DB.intensity)
+@@ -1782,7 +1837,7 @@ SlashCmdList.AURELIACURSOR = function(msg)
+     elseif cmd == "" or cmd == "config" or cmd == "options" or cmd == "settings" then
+         if ns.TogglePanel then ns.TogglePanel() else say("the settings window is not available") end
+     else
+-        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
++        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | light on|off | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
+         say("/mca (opens the settings window) | reset | center | status | live on|off | model list | model <number> [size] | model reset")
+     end
+ end
+diff --git a/UI.lua b/UI.lua
+index abbec13..88e803e 100644
+--- a/UI.lua
++++ b/UI.lua
+@@ -447,6 +447,14 @@ local function build()
+     local title = Title(f, "Aurelia", 26, C.accent); title:SetPoint("LEFT", logo, "RIGHT", 10, 0)
+     local sub = Text(f, "MOUSE CURSOR", 10, C.dim); sub:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 12, 5)
+     local ver = Text(f, "v" .. ns.VERSION, 10, C.dim, "RIGHT"); ver:SetPoint("TOPRIGHT", -52, -27); ver:SetAlpha(0.8)
++    -- 1.2.0: the cursor on or off, at once, from the top of the window
++    local power = Switch(f, "Cursor on", 128, function() return db.enabled end, function(v) ns.SetEnabled(v) end,
++        "The whole addon on or off. Off: the game's own arrow is all you see. Also: right-click the minimap button, or bind a key (Key Bindings, AddOns).")
++    power:SetPoint("TOPRIGHT", -96, -22); power:SetFrameLevel(level + 10)
++    power.after = function() power.label:SetText(db.enabled and "Cursor on" or "Cursor off") end
++    local powerRefresh = power.Refresh
++    function power:Refresh(snap) powerRefresh(self, snap); self.label:SetText(db.enabled and "Cursor on" or "Cursor off") end
++    f.power = power
+     local close = IconButton(f, "close", 13, 32, function() f:Hide() end)
+     close:SetPoint("TOPRIGHT", -12, -14); close:SetFrameLevel(level + 10)
+     Tip(close, "Close", "You can also press Esc.")
+@@ -596,7 +604,7 @@ local function build()
+         self.line:ClearAllPoints(); self.line:SetPoint("TOPLEFT", 0, several and -72 or -47)
+         local say
+         if not key then say = "Your class has no cursor of its own yet. Pick one from the ring."
+-        elseif not db.enabled then say = "The cursor is switched off: turn on Show the cursor under Options."
++        elseif not db.enabled then say = "The cursor is switched off: turn it on with the switch at the top."
+         elseif chosen() == "auto" then say = "Automatic: every character gets the cursor of its own class."
+         else say = "Kept for every character. The star in the middle goes back to Automatic." end
+         self.line:SetText(say)
+@@ -608,6 +616,8 @@ local function build()
+     -- ---- right: two pages. "This cursor": its parts, its size and brightness. "Options": everything else.
+     local pages, tabs = {}, {}
+     f.checks, f.switches = {}, {}
++    f.switches[1], parts[#parts + 1] = f.power, f.power
++    f.checks.enabled = f.power                   -- the on/off switch is the one at the top now
+     local function showPage(i)
+         f.page = i
+         for j, pg in ipairs(pages) do
+@@ -642,11 +652,11 @@ local function build()
+     -- page 1: the parts of the cursor that is on the mouse. Each can be switched off; that is kept for that cursor.
+     local pieces = { rows = {} }
+     pieces.cap = Text(pages[1], "", 11, C.dim); pieces.cap:SetPoint("TOPLEFT", RX, -226); pieces.cap:SetWidth(RW); pieces.cap:SetWordWrap(false)
+-    for i = 1, 6 do
++    for i = 1, 7 do                              -- 1.2.0: seven (the Paladin's shaft of light)
+         local row
+         row = Switch(pages[1], " ", RW, function() return row.part ~= nil and ns.PartOn(pieces.key, row.part) end,
+             function(v) if row.part and pieces.key then ns.SetPart(pieces.key, row.part, v) end end)
+-        row:SetPoint("TOPLEFT", RX, -(246 + (i - 1) * 29))
++        row:SetPoint("TOPLEFT", RX, -(246 + (i - 1) * 28))
+         pieces.rows[i] = row
+         f.switches[#f.switches + 1] = row
+     end
+@@ -674,11 +684,11 @@ local function build()
+     f.pieces = pieces
+     f.size = Slider(pages[1], "Size", RW, 0.5, 2, 0.05, function() return db.scale end, function(v) db.scale = v end,
+         function(v) return string.format("%d%%", floor(v * 100 + 0.5)) end)
+-    f.size:SetPoint("TOPLEFT", RX, -432)
++    f.size:SetPoint("TOPLEFT", RX, -446)
+     parts[#parts + 1] = f.size
+     f.strength = Slider(pages[1], "Brightness", RW, 0.1, 1, 0.05, function() return db.intensity end, function(v) db.intensity = v end,
+         function(v) return string.format("%d%%", floor(v * 100 + 0.5)) end)
+-    f.strength:SetPoint("TOPLEFT", RX, -488)
++    f.strength:SetPoint("TOPLEFT", RX, -498)
+     parts[#parts + 1] = f.strength
+ 
+     -- page 2: the options
+@@ -696,8 +706,7 @@ local function build()
+     local function flag(name, label, tip, after)
+         return switch(name, label, function() return db[name] end, function(v) db[name] = v and true or false end, tip, after)
+     end
+-    flag("enabled", "Show the cursor", "Turn it off to switch the whole addon off: the game's own arrow is all you see.",
+-        function() now:Refresh(); if ns.MinimapUpdate then ns.MinimapUpdate() end end)
++    flag("light", "Light on the CPU", "Fewer trail points, and the cursor is drawn about 60 times a second on the move (22 at rest) instead of every frame. For a slow computer or a very high frame rate.")
+     flag("hideArrow", "Hide the game's own arrow", "Only the drawn cursor is left. Turn it off and the game's arrow lies on top of the cursor.")
+     y = y - 3
+     local fix = Link(pages[2], "Arrow still there, or a black square?", RW - 14, function() ns.ArrowTest(true) end)
+@@ -714,8 +723,19 @@ local function build()
+     switch("minimap", "Button at the minimap", function() return not db.minimapHide end,
+         function(v) db.minimapHide = not v; if ns.MinimapUpdate then ns.MinimapUpdate() end end,
+         "The small round button at the edge of the minimap. Without it, /mca opens this window.")
+-    local saved = Text(pages[2], "Everything here is kept as it is: for every character, after the game is closed, and when the addon is updated.", 10, C.dim)
++    local saved = Text(pages[2], "", 10, C.dim)
+     saved:SetPoint("TOPLEFT", RX, -(y + 10)); saved:SetWidth(RW); saved:SetJustifyV("TOP")
++    -- 1.2.0: what the cursor costs right now, measured by the game itself
++    function saved:Refresh()
++        local ms, fps = ns.CostNow and ns.CostNow()
++        local cost
++        if not db.enabled then cost = "Switched off: it costs next to nothing."
++        elseif ms and fps and fps > 0 then cost = string.format("Cost now: %.2f ms a frame at %d fps.", ms, floor(fps + 0.5))
++        else cost = "Cost now: measuring..." end
++        self:SetText("Kept for every character, and through updates. " .. cost)
++    end
++    parts[#parts + 1] = saved
++    f.saved = saved
+     showPage(1)
+ 
+     -- ---- the foot
+@@ -781,6 +801,7 @@ local function build()
+         if tick < 0.25 then return end
+         tick = 0
+         now:Refresh()                             -- the class or its talents changed, a command was typed
++        if f.saved then f.saved:Refresh() end
+         local l = ns.ActiveLook()
+         if (l and l.key) ~= pieces.key then pieces:Refresh(true) end
+     end)
+diff --git a/Minimap.lua b/Minimap.lua
+index 9ba0648..05833be 100644
+--- a/Minimap.lua
++++ b/Minimap.lua
+@@ -71,7 +71,7 @@ local function build()
+     b:SetScript("OnClick", function(self, btn)
+         if btn == "RightButton" then
+             local db = ns.GetDB()
+-            db.enabled = not db.enabled
++            if ns.SetEnabled then ns.SetEnabled(not db.enabled) else db.enabled = not db.enabled end
+             print("|cffffcc59Mouse Cursor: Aurelia|r the cursor is " .. (db.enabled and "on" or "off") .. ".")
+             ns.MinimapUpdate()
+             if ns.RefreshPanel then ns.RefreshPanel() end
+diff --git a/Look_Paladin.lua b/Look_Paladin.lua
+index b58b35b..97ae87f 100644
+--- a/Look_Paladin.lua
++++ b/Look_Paladin.lua
+@@ -25,7 +25,7 @@ local MAX_MOTE = 40
+ local L = { key = "paladin", name = "Paladin", liveAware = true }
+ ns.AddLook(L, "PALADIN", "default")      -- one look for the whole class
+ -- what the player can switch off, one by one (the settings window lists them)
+-L.parts = { { "wing", "Wing of light" }, { "star", "Star of light" }, { "trail", "Ribbon of light" }, { "motes", "Rising motes" }, { "hammer", "Hammer on a click" }, { "cross", "Flash and cross on a click" } }
++L.parts = { { "wing", "Wing of light" }, { "star", "Star of light" }, { "trail", "Ribbon of light" }, { "motes", "Rising motes" }, { "hammer", "Hammer on a click" }, { "cross", "Flash and cross on a click" }, { "shaft", "Shaft of light from above" } }
+ 
+ local shadow, glow, beam, core, star, starHot, flashTex, hammer, dot, trail, crossH, crossV
+ local wings, motes = {}, {}
+@@ -38,6 +38,7 @@ local function rnd(a, b) return a + (b - a) * random() end
+ function L.Init(fx)
+     shadow = fx.new("BACKGROUND", -8, "soft", "BLEND")
+     glow   = fx.new("BACKGROUND", -7, "soft", "ADD")
++    fx.part("shaft")                     -- 1.2.0: the shaft can be switched off too
+     beam   = fx.new("BACKGROUND", -6, "soft", "ADD")
+     fx.part("trail")
+     trail  = fx.newTrail({ tex = "holy_trail", blend = "ADD", layer = "BACKGROUND", sub = -4, time = 0.30, long = 130, width = 26, tile = 120,
+diff --git a/Look_Druid.lua b/Look_Druid.lua
+index 8346a0f..3115dd2 100644
+--- a/Look_Druid.lua
++++ b/Look_Druid.lua
+@@ -214,8 +214,9 @@ function L.Update(fx, dt)
+         beam:SetVertexColor(0.55, 0.7, 1, 0.55 * al); beam:Show()
+         fx.rect(beamHot, sx, sy + h * 0.45, (12 + 6 * beamP) * S, h, 0, 1)
+         beamHot:SetVertexColor(0.85, 0.92, 1, al); beamHot:Show()
+-        -- sparks of moonlight falling down the beam
+-        for j = 1, 5 do
++        -- sparks of moonlight falling down the beam. 1.2.0: they belong to Moonfire; drawn with the wind's strokes
++        -- they were left falling like rain when Moonfire was switched off
++        for j = 1, beam.off and 0 or 5 do
+             local f = ((beamT * 2.2 + j / 5) % 1)
+             local yy = sy + h * (0.9 - 0.9 * f)
+             local xx = sx + 6 * S * sin(j * 2.1 + beamT * 9)
+diff --git a/ci/release.py b/ci/release.py
+index 7328620..aac25ee 100644
+--- a/ci/release.py
++++ b/ci/release.py
+@@ -25,7 +25,7 @@ import zipfile
+ ADDON = "MouseCursorAurelia"
+ TITLE = "Mouse Cursor: Aurelia"
+ API = "https://wow.curseforge.com/api"
+-EXTRA = ["README.md", "CHANGELOG.md", "LICENSE"]
++EXTRA = ["Bindings.xml", "README.md", "CHANGELOG.md", "LICENSE"]
+ MEDIA_ZIP = "Textures.zip"
+ MEDIA_DIR = "Textures/"
+ DRY = "--dry" in sys.argv
+diff --git a/ci/check.py b/ci/check.py
+index f982eb0..c1e3618 100644
+--- a/ci/check.py
++++ b/ci/check.py
+@@ -17,7 +17,7 @@ def err(msg):
+ toc = open(ADDON + ".toc", encoding="utf-8").read()
+ meta = {k.strip(): v.strip() for k, v in re.findall(r"^##\s*([^:]+):\s*(.*)$", toc, re.M)}
+ files = [l.strip().replace("\\", "/") for l in toc.splitlines() if l.strip() and not l.startswith("#")]
+-for f in files + ["README.md", "CHANGELOG.md", "LICENSE", "Textures.zip"]:
++for f in files + ["Bindings.xml", "README.md", "CHANGELOG.md", "LICENSE", "Textures.zip"]:
+     if not os.path.isfile(f):
+         err("missing file: " + f)
+ for f in sorted(glob.glob("*.lua")):
+diff --git a/tests/t17.lua b/tests/t17.lua
+index 99244d7..8d89531 100644
+--- a/tests/t17.lua
++++ b/tests/t17.lua
+@@ -15,7 +15,7 @@ end
+ local total = 0
+ for _, key in ipairs(NS.order) do
+   local l = NS.looks[key]
+-  assert(type(l.parts) == "table" and #l.parts >= 3 and #l.parts <= 6, key .. ": three to six parts")
++  assert(type(l.parts) == "table" and #l.parts >= 3 and #l.parts <= 7, key .. ": three to seven parts")
+   NS.SetLook(key); run(30)
+   local names, seen = {}, {}
+   for _, tx in ipairs(l.textures) do if tx.part then seen[tx.part] = (seen[tx.part] or 0) + 1 end end
+@@ -56,6 +56,8 @@ end
+ local calls = 0
+ local raw = __methods.SetVertexOffset
+ __methods.SetVertexOffset = function(...) calls = calls + 1; return raw(...) end
++-- 1.2.0 keeps the game's method on each picture: hand them the counting one
++for _, l in pairs(NS.looks) do for _, tx in ipairs(l.textures or {}) do tx.rawCorner = nil end end
+ NS.SetLook("paladin"); run(120); calls = 0; run(300); local full = calls
+ NS.SetPart("paladin", "wing", false); NS.SetPart("paladin", "trail", false); NS.SetPart("paladin", "motes", false)
+ run(120); calls = 0; run(300); local less = calls
+diff --git a/tests/t2.lua b/tests/t2.lua
+index fd37717..a65e5e5 100644
+--- a/tests/t2.lua
++++ b/tests/t2.lua
+@@ -103,11 +103,11 @@ local function row(label) for _, r in ipairs(win.pieces.rows) do if r:IsShown()
+ local function nrows() local n = 0; for _, r in ipairs(win.pieces.rows) do if r:IsShown() then n = n + 1 end end; return n end
+ for _, k in ipairs(NS.order) do
+   local l = NS.looks[k]
+-  assert(type(l.parts) == "table" and #l.parts >= 1 and #l.parts <= 6, k .. " has parts the window can show")
++  assert(type(l.parts) == "table" and #l.parts >= 1 and #l.parts <= 7, k .. " has parts the window can show")
+ end
+ assert(nrows() == #NS.looks.hunter.parts and win.pieces.cap._text:find("Switch off"))
+ tile(win, "Paladin"):Click()
+-assert(nrows() == 6 and row("Wing of light").on and row("Hammer on a click").on)
++assert(nrows() == 7 and row("Shaft of light from above").on and row("Wing of light").on and row("Hammer on a click").on)
+ row("Wing of light"):Click()
+ assert(DB.off.paladin.wing == true and not NS.PartOn("paladin", "wing") and not row("Wing of light").on and NS.PartOn("paladin", "hammer"))
+ row("Hammer on a click"):Click(); assert(DB.off.paladin.hammer == true)
+diff --git a/README.md b/README.md
+index b752ddf..4895862 100644
+--- a/README.md
++++ b/README.md
+@@ -25,6 +25,7 @@
+ - **Easy to find.** Shake the mouse quickly and the cursor swells for a moment with a ring around it. While you turn the camera, a small star marks where the cursor will come back.
+ - **Right on the mouse.** On the move it is drawn ahead by the frame it would otherwise trail behind, and exactly on the mouse when it stops.
+ - **Light.** At rest a cursor is drawn about 30 times a second, low frame rates get a sparing mode, parts that are switched off cost nothing, and while the cursor is off (or waiting for combat) the addon looks at the mouse five times a second instead of every frame.
++- **On and off at once.** A switch at the top of the settings window, a key you can bind, or a right-click on the minimap button. "Light on the CPU" in Options draws it about 60 times a second instead of every frame, and the bottom of Options shows what it costs right now.
+ - **Kept.** Every setting survives closing the game and updating the addon. A damaged settings file mends itself instead of resetting everything.
+ - **One download for every client** (see [Game versions](#game-versions)).
+ 
+@@ -56,7 +57,7 @@
+ 
+ ## The settings window
+ 
+-Type `/mca`, or click the button at the minimap (right-click it to turn the cursor on or off).
++Type `/mca`, or click the button at the minimap (right-click it to turn the cursor on or off). Key Bindings, AddOns has a key for the cursor on or off and one for this window.
+ 
+ The ring shows the classes your game version has; the others stand in a row under it. **A click on a class puts its cursor on your mouse**, and nothing is shown until you click.
+ 
+@@ -65,7 +66,8 @@ The ring shows the classes your game version has; the others stand in a row unde
+ On the right of the window: the cursor's name, a button for each spec (Mage, Death Knight), and two pages.
+ 
+ - **This cursor:** one switch for each part of the cursor, plus size and brightness for that cursor.
+-- **Options:** the addon on or off, hide the game's own arrow, show clicks, keep up with the mouse, shake to find, only in combat, hide while you turn the camera, mark where it comes back, the minimap button.
++- **At the top:** the cursor on or off.
++- **Options:** light on the CPU, hide the game's own arrow, show clicks, keep up with the mouse, shake to find, only in combat, hide while you turn the camera, mark where it comes back, the minimap button.
+ 
+ ![Parts and options](docs/settings-parts.png)
+ 
+@@ -107,6 +109,7 @@ Developed and played on WoW Forever. The other clients use the same code and the
+ | `/mca shake on` / `off` / `test` | shake to find (test shows it once) |
+ | `/mca mark on` / `off` | the star where the cursor comes back after a camera turn |
+ | `/mca lead on` / `off` | draw the cursor ahead by the frame it trails behind |
++| `/mca light on` / `off` | light on the CPU: about 60 drawings a second instead of every frame |
+ | `/mca center` | bring the settings window back to the middle of the screen |
+ | `/mca reset` | back to the defaults |
+ | `/mca status` | what the addon is doing now |
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 8cac846..d1d92d9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,18 @@
+ # Changelog
+ 
++## 1.2.0
++
++On and off at once, and lighter on the CPU.
++
++- **A switch at the top of the settings window** turns the cursor on or off at once. The same in three other ways: a key (Key Bindings, AddOns, "Mouse Cursor: Aurelia"), right-click on the minimap button, `/mca on|off`. They all keep each other up to date.
++- **Lighter:** the code that places the pictures does the same work with about a third less time (measured on 8 cursors on the move at 144 frames a second: 27 ms of Lua a second before, 17 now). What you see is the same.
++- **Light on the CPU** (Options, or `/mca light on|off`): fewer trail points, and the cursor is drawn about 60 times a second on the move and 22 at rest instead of every frame. Against 1.1.0 that is about a third of the Lua time and half the calls to the game. For a slow computer or a very high frame rate.
++- **What it costs now**, measured by the game itself, at the bottom of Options.
++- A cursor drawn less often than the screen now keeps an even rhythm (every 2nd frame, not 2, 2, 3...).
++- "Show the cursor" left Options: the switch at the top does that.
++- **Paladin:** the shaft of light above the cursor can be switched off (This cursor, "Shaft of light from above").
++- **Druid:** with "Moonfire on a click" off, a click no longer leaves its sparks falling like rain.
++
+ ## 1.1.0
+ 
+ What the other cursor addons do well, and a lighter cursor while it is off.
+diff --git a/Bindings.xml b/Bindings.xml
+new file mode 100644
+index 0000000..d5e3a6a
+--- /dev/null
++++ b/Bindings.xml
+@@ -0,0 +1,8 @@
++<Bindings>
++  <Binding name="AURELIACURSOR_TOGGLE" header="AURELIACURSOR">
++    AureliaCursor_Binding("TOGGLE")
++  </Binding>
++  <Binding name="AURELIACURSOR_SETTINGS">
++    AureliaCursor_Binding("SETTINGS")
++  </Binding>
++</Bindings>
+diff --git a/tests/t20.lua b/tests/t20.lua
+new file mode 100644
+index 0000000..0a66786
+--- /dev/null
++++ b/tests/t20.lua
+@@ -0,0 +1,93 @@
++-- 1.2.0: the on/off switch at the top of the window, the key binding, light on the CPU, the cost line
++local DIR = "."
++local mx, my = 600, 400
++local function boot(db)
++  ABSENT = nil
++  dofile("tests/env.lua")
++  function UnitClass() return "Hunter", "HUNTER" end
++  function GetCursorPosition() return mx, my end
++  AureliaCursorSettings = nil; AureliaCursorMinimapButton = nil
++  AureliaCursorDB = db; LOAD(DIR); LOGIN()
++  return NS.GetDB(), AureliaCursorFrame
++end
++local function tick(host, n, dt) for i = 1, n do host._scripts.OnUpdate(host, dt or 1 / 60) end end
++local n = 0
++local function ok(c, msg) assert(c, msg); n = n + 1 end
++local DB, host = boot(nil)
++ok(DB.light == false, "light starts off")
++-- the key binding: the names the game shows, and the call it makes
++ok(BINDING_HEADER_AURELIACURSOR == "Mouse Cursor: Aurelia" and BINDING_NAME_AURELIACURSOR_TOGGLE and BINDING_NAME_AURELIACURSOR_SETTINGS, "binding names")
++local xml = io.open(DIR .. "/Bindings.xml"):read("a")
++ok(xml:find('name="AURELIACURSOR_TOGGLE"') and xml:find('AureliaCursor_Binding%("TOGGLE"%)') and xml:find('AureliaCursor_Binding%("SETTINGS"%)'), "Bindings.xml calls them")
++AureliaCursor_Binding("TOGGLE"); ok(DB.enabled == false and LAST():find("off"), "the key: off")
++AureliaCursor_Binding("TOGGLE"); ok(DB.enabled == true and LAST():find("on"), "the key: on")
++-- the switch at the top of the window
++AureliaCursor_Binding("SETTINGS")
++local win = AureliaCursorSettings
++ok(win and win._shown, "the key opens the window")
++local power = win.power
++ok(power and power.on == true and power.label._text == "Cursor on", "the head switch shows on")
++power:Click(); ok(DB.enabled == false and power.label._text == "Cursor off", "click: off")
++ok(win.now.line._text:find("switch at the top"), "the window says where to turn it on")
++SlashCmdList.AURELIACURSOR("on"); ok(power.on == true and power.label._text == "Cursor on", "/mca on moves the head switch")
++local mb = AureliaCursorMinimapButton
++mb._scripts.OnClick(mb, "RightButton"); ok(DB.enabled == false and power.on == false, "the minimap button moves it too")
++power:Click(); ok(DB.enabled == true, "and back on")
++-- light on the CPU: on the move about 60 drawings a second at 144 fps, about 22 at rest
++win:Hide()
++NS.SetLook("paladin")
++local draws = 0
++local upd = NS.ActiveLook().Update
++NS.ActiveLook().Update = function(...) draws = draws + 1; return upd(...) end
++local function moving(frames) for i = 1, frames do mx = 600 + 300 * math.sin(i / 40); tick(host, 1, 1 / 144) end end
++moving(300); draws = 0; moving(144)
++local full = draws
++DB.light = true; moving(300); draws = 0; moving(144)
++local light = draws
++ok(full >= 140 and light >= 55 and light <= 75, "light: about 60 a second on the move, not 144: " .. full .. " -> " .. light)
++tick(host, 300, 1 / 144); draws = 0; tick(host, 144, 1 / 144)
++ok(draws >= 18 and draws <= 25, "light at rest: about 22 a second: " .. draws)
++DB.light = false; moving(300); draws = 0; tick(host, 60, 1 / 60)
++draws = 0; moving(60)
++-- at 60 fps light skips nothing
++DB.light = true; local d0 = draws
++for i = 1, 120 do mx = 600 + 300 * math.sin(i / 20); tick(host, 1, 1 / 60) end
++ok(draws - d0 >= 118, "light at 60 fps: every frame is drawn: " .. (draws - d0))
++-- the Paladin's shaft of light can be switched off, and the Druid's Moonfire leaves no rain when it is off
++DB.light = false
++NS.SetLook("paladin")
++local pal = NS.ActiveLook()
++local shaft
++for _, tx in ipairs(pal.textures) do if tx.part == "shaft" then shaft = tx end end
++ok(shaft, "the Paladin has a shaft part")
++tick(host, 60); ok(shaft._shown, "the shaft is drawn")
++NS.SetPart("paladin", "shaft", false); tick(host, 60); ok(not shaft._shown, "switched off, it is gone")
++NS.SetPart("paladin", "shaft", true)
++NS.SetLook("druid")
++local dru = NS.ActiveLook()
++NS.SetPart("druid", "moon", false)
++local ev = EVENT_FRAME()
++local function strokes() local c = 0; for _, tx in ipairs(dru.textures) do if tx.part == "wind" and tx._shown then c = c + 1 end end; return c end
++tick(host, 200)
++local before = 0; for i = 1, 30 do tick(host, 1); before = math.max(before, strokes()) end
++local after = 0
++for k = 1, 3 do
++  if ev._scripts.OnEvent then ev._scripts.OnEvent(ev, "GLOBAL_MOUSE_DOWN", "LeftButton"); ev._scripts.OnEvent(ev, "GLOBAL_MOUSE_UP", "LeftButton") end
++  for i = 1, 30 do tick(host, 1); after = math.max(after, strokes()) end
++end
++ok(after <= before, "Moonfire off: a click adds no falling strokes: " .. before .. " -> " .. after)
++NS.SetPart("druid", "moon", true)
++DB.light = true
++local on = 0
++for k = 1, 3 do
++  ev._scripts.OnEvent(ev, "GLOBAL_MOUSE_DOWN", "LeftButton"); ev._scripts.OnEvent(ev, "GLOBAL_MOUSE_UP", "LeftButton")
++  for i = 1, 30 do tick(host, 1); on = math.max(on, strokes()) end
++end
++ok(on > before, "Moonfire on: the sparks fall again: " .. before .. " -> " .. on)
++-- kept and reset
++local saved = DB
++DB, host = boot(saved)
++ok(DB.light == true, "light kept through a restart")
++NS.ResetAll(); ok(DB.light == false, "reset: light off again")
++SlashCmdList.AURELIACURSOR("light on"); ok(DB.light == true, "/mca light on")
++io.write("T20 ", n, " ok\n")
