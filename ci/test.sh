@@ -79,12 +79,15 @@ fi
 python3 ci/check.py
 python3 -c "import zipfile; zipfile.ZipFile('Textures.zip').extractall('.')"
 LUA=${LUA:-lua5.4}
+failed=""
 for t in tests/t[0-9]*.lua; do
-  if ! $LUA "$t" > /tmp/mca-test.out 2>&1; then
-    echo "FAILED: $t"; tail -40 /tmp/mca-test.out; exit 1
+  if $LUA "$t" > /tmp/mca-test.out 2>&1; then
+    echo "ok $t"
+  else
+    echo "FAILED: $t"; tail -40 /tmp/mca-test.out; failed="$failed $t"
   fi
-  echo "ok $t"
 done
+if [ -n "$failed" ]; then echo "tests that failed:$failed"; exit 1; fi
 echo "all tests passed"
 
 # A pull request also gets a zip to try in the game before anything is released. It is put on the branch
