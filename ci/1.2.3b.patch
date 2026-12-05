@@ -1,8 +1,0 @@
-diff --git a/tests/t11.lua b/tests/t11.lua
---- a/tests/t11.lua
-+++ b/tests/t11.lua
-@@ -131,3 +131,3 @@
- SlashCmdList.AURELIACURSOR("draw box"); assert(NS.GetDB().draw == "box"); run(60)
--assert(n.SetPoint > 60 * 40 and n.SetSize == n.SetPoint, "box: a place and a size every time")
-+assert(n.SetPoint > 60 * 20 and n.SetSize == n.SetPoint, "box: a place and a size every time: " .. tostring(n.SetPoint) .. " " .. tostring(n.SetSize))
- SlashCmdList.AURELIACURSOR("draw fast"); run(3)
