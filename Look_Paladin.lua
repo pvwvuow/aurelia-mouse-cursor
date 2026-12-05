@@ -238,9 +238,12 @@ function L.Update(fx, dt)
     -- hammer's burst, which flies fast, at every drawing). On a fast screen that is half their cost or less.
     moteDt = moteDt + dt
     local dt = moteDt
-    if dt < 1 / 32 and strike >= FALL + FADE then dt = 0 else moteDt = 0 end
+    -- 1.2.3: 1 / 45, it was 1 / 32. A look drawn 36 times a second (sparing mode at 144 frames a second) moved its
+    -- motes at every second drawing only, 18 times a second.
+    if dt < 1 / 45 and strike >= FALL + FADE then dt = 0 else moteDt = 0 end
+    if dt <= 0 then return end                   -- 1.2.3: not this time: the forty of them are not even gone through
     for _, m in ipairs(motes) do
-        if m.age < m.life and dt > 0 then
+        if m.age < m.life then
             m.age = m.age + dt
             local k = m.age / m.life
             if k >= 1 then

@@ -7,7 +7,7 @@ local ADDON, ns = ...
 local sqrt, min, max, floor, abs = math.sqrt, math.min, math.max, math.floor, math.abs
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 ns.TEX = TEX
-ns.VERSION = "1.2.2"
+ns.VERSION = "1.2.3"
 ns.afterLogin = {}
 local HIST = 128                         -- remembered cursor positions
 
@@ -38,6 +38,17 @@ local function onTop(f, below)
     end
 end
 onTop(host, 0)
+-- 1.2.3: the carrier. A frame the size of the screen whose middle is put on the mouse once a frame. The pieces that
+-- belong to the cursor (its point, its rings and wings) hang on it, so that one game call moves them all, on every
+-- frame the game draws, however seldom the look itself is drawn. What lies in the world (a trail, sparks that
+-- were left behind) hangs on the screen as before. Which picture is which: see follows().
+-- Its fields: cx, cy = where its middle is (the cursor, as the look is told it); w, h = its size; px, py = where
+-- it was last put.
+local carrier = CreateFrame("Frame", nil, host)
+carrier:SetSize(8, 8)
+carrier:SetPoint("CENTER", host, "BOTTOMLEFT", 0, 0)
+carrier.cx, carrier.cy = 0, 0
+fx.carrier = carrier
 
 -- ------------------------------------------------------------------ drawing helpers for the looks
 local building                           -- textures of the look being set up
@@ -122,11 +133,135 @@ local function pinQuad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
     if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
     if dx + dy > 0.025 then q[7], q[8] = lrx, lry; set(tx, 4, lrx - W, lry) end
 end
+-- 1.2.3: does this picture belong to the cursor, or does it lie in the world? Nobody says: it is seen. Whenever
+-- the mouse has gone 3 units since the picture was last looked at, how far the picture went is set against how
+-- far it went as seen from the mouse. One that keeps its place by the mouse rides on the carrier (after two such
+-- looks in a row); one that keeps its place on the screen hangs on the screen (at once: a picture wrongly taken
+-- along would jump). A picture that was not drawn for a quarter of a second is looked at afresh.
+-- (A spark that happens to fly the way the mouse goes may ride for a moment: that is then the better guess for it too.)
+-- The answer is also kept in tx.qfol.
+-- A picture seen to lie in the world three times running (a spark, a mote: most pictures of a look on the move) is
+-- then not looked at for its next six drawings: it costs next to nothing here, and should it join the cursor after
+-- all, that is seen a quarter of a second later.
+local function follows(tx, px, py)
+    local nap = tx.qnap
+    if nap then
+        if nap > 1 then tx.qnap = nap - 1 else tx.qnap, tx.qkx = nil, nil end
+        return false
+    end
+    local t, kx, cx, cy = fx.t, tx.qkx, carrier.cx, carrier.cy
+    if not kx or t - tx.qkt > 0.25 or t < tx.qkt then
+        tx.qkx, tx.qky, tx.qlx, tx.qly, tx.qkt = cx, cy, px, py, t
+        return tx.qfol
+    end
+    local mx, my = cx - kx, cy - tx.qky
+    local dx, dy = px - tx.qlx, py - tx.qly
+    local am = (mx < 0 and -mx or mx) + (my < 0 and -my or my)
+    if am < 3 then return tx.qfol end
+    tx.qkx, tx.qky, tx.qlx, tx.qly, tx.qkt = cx, cy, px, py, t
+    local stay = (dx < 0 and -dx or dx) + (dy < 0 and -dy or dy)
+    dx, dy = dx - mx, dy - my
+    local ride = (dx < 0 and -dx or dx) + (dy < 0 and -dy or dy)
+    if ride * 2 < stay then
+        local v = (tx.qvote or 0) + 1
+        tx.qvote, tx.qst = v, 0
+        if v >= 2 then tx.qfol = true end
+    elseif stay * 2 < ride then
+        tx.qvote, tx.qfol = 0, false
+        local n = (tx.qst or 0) + 1
+        if n >= 3 then tx.qst, tx.qnap = 0, 6 else tx.qst = n end
+    else
+        tx.qvote, tx.qst = 0, 0
+        -- it jumped, far more than the mouse went (a spark that is thrown again, a piece shown again somewhere
+        -- else): what was seen of it before says nothing now
+        if stay > 4 * am + 12 then tx.qfol = false end
+    end
+    return tx.qfol
+end
+-- puts the middle of a picture on (x, y): by the carrier when it rides, by the screen when it does not. A picture
+-- that sits still on the cursor is then never moved again: the carrier moves it.
+local function place(tx, x, y, ride)
+    local to = host
+    if ride then x, y, to = x - carrier.cx, y - carrier.cy, carrier end
+    if tx.qto ~= to then tx.qto = to; tx.qcx, tx.qcy = 1e9, 1e9 end
+    local dx, dy = x - tx.qcx, y - tx.qcy
+    if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+    if dx + dy > 0.025 then
+        tx.qcx, tx.qcy = x, y
+        if ride then tx:SetPoint("CENTER", carrier, "CENTER", x, y) else tx:SetPoint("CENTER", host, "BOTTOMLEFT", x, y) end
+    end
+end
+-- a picture drawn by its corners: pinned to the carrier when it rides (its corners are then measured from the
+-- carrier's own lower left corner: the carrier is as big as the screen), to the screen when it does not
+local function pinTo(tx, ride, ulx, uly, llx, lly, urx, ury, lrx, lry)
+    if ride then
+        if not tx.pinned or tx.qpa ~= carrier then
+            tx.pinned, tx.qpa, tx.qmv = true, carrier, nil
+            tx:ClearAllPoints()
+            tx:SetAllPoints(carrier)
+            tx.qW = nil
+        end
+        local bx, by = carrier.cx - fx.W * 0.5, carrier.cy - fx.H * 0.5
+        return pinQuad(tx, ulx - bx, uly - by, llx - bx, lly - by, urx - bx, ury - by, lrx - bx, lry - by)
+    end
+    if tx.qpa then tx.qpa, tx.pinned = nil, false end      -- it was pinned to the carrier: to the screen again
+    return pinQuad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
+end
+-- 1.2.3: which of the two ways is the cheaper one differs between game versions, so it is measured, once, when the
+-- game starts (a few hundred calls on a picture nobody sees, a millisecond or two): a place and a size a hundred
+-- times, four corners a hundred times, three rounds. Where the corners take clearly less time in every round
+-- (on many game versions a new place or size costs many times what a corner does), every picture is drawn by its
+-- corners (fx.pin): those that ride are pinned to the carrier, the others to the screen. Where not, or where the
+-- game cannot measure, each picture takes the way described above, as in 1.2.2.
+-- fx.cal = what the two ways cost, in thousandths of a millisecond a picture.
+function fx.measure()
+    fx.pin, fx.cal = false, nil
+    local clock = rawget(_G, "debugprofilestop")
+    if not clock then return end
+    pcall(function()
+        local tx = host:CreateTexture(nil, "BACKGROUND")
+        local set, size, point = tx.SetVertexOffset, tx.SetSize, tx.SetPoint
+        if not set then return end
+        tx:SetVertexColor(1, 1, 1, 0)
+        local best, bestC, pin = 1e9, 1e9, true
+        for _ = 1, 3 do
+            tx:ClearAllPoints()
+            local t0 = clock()
+            for i = 1, 100 do
+                size(tx, 20 + i % 7, 20 + i % 5)
+                point(tx, "CENTER", host, "BOTTOMLEFT", 300 + i, 300 + i % 9)
+            end
+            local m = clock() - t0
+            tx:ClearAllPoints()
+            tx:SetAllPoints(host)
+            t0 = clock()
+            for i = 1, 100 do
+                set(tx, 1, 290 + i, -310 - i % 9); set(tx, 2, 290 + i, 290 + i % 9)
+                set(tx, 3, -700 + i, -310 - i % 9); set(tx, 4, -700 + i, 290 + i % 9)
+            end
+            local c = clock() - t0
+            if not (m > 0 and c < 0.6 * m) then pin = false end
+            if m < best then best = m end
+            if c < bestC then bestC = c end
+        end
+        tx:ClearAllPoints()
+        tx:Hide()
+        fx.pin, fx.cal = pin, { best * 10, bestC * 10 }
+    end)
+end
+function ns.PlaceReport()
+    local how = fx.pin and "by their corners" or "by their middle"
+    local c = fx.cal
+    if not c then return "pictures are put " .. how .. " (this game version could not be measured)" end
+    return string.format("pictures are put %s (measured: a place and a size cost %.2f, four corners %.2f, in thousandths of a millisecond a picture)", how, c[1], c[2])
+end
 function fx.quad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
     if tx.off then return end
     tx.qup = nil                                 -- not the upright shortcut (fx.rect) this time
     if FAST then
         if tx.qpin and CAN_BEND then return pinQuad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry) end
+        -- 1.2.3: where corners are the cheap way (fx.measure) every picture is drawn by them
+        if fx.pin then return pinTo(tx, follows(tx, (ulx + lrx) * 0.5, (uly + lry) * 0.5), ulx, uly, llx, lly, urx, ury, lrx, lry) end
         -- the box round the shape, and every corner measured from the same corner of the box
         local x0, x1, y0, y1 = ulx, ulx, uly, uly
         if llx < x0 then x0 = llx elseif llx > x1 then x1 = llx end
@@ -159,8 +294,11 @@ function fx.quad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
         local form = (tx.qform or 0) * 0.8
         if c1 or c2 or c3 or c4 then form = form + 0.2 end
         tx.qform = form
+        local cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+        local ride = follows(tx, cx, cy)
         if CAN_BEND and (form > 0.6 or (tx.pinned and form > 0.15)) then
-            return pinQuad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
+            -- 1.2.3: it keeps changing its form: by its corners, on the carrier when it rides
+            return pinTo(tx, ride, ulx, uly, llx, lly, urx, ury, lrx, lry)
         end
         if not tx.qmv then
             tx.qmv, tx.pinned = true, false
@@ -174,10 +312,7 @@ function fx.quad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
         dx, dy = w - tx.qsw, h - tx.qsh
         if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
         if dx + dy > 0.025 then tx.qsw, tx.qsh = w, h; tx:SetSize(w, h) end
-        local cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
-        dx, dy = cx - tx.qcx, cy - tx.qcy
-        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
-        if dx + dy > 0.025 then tx.qcx, tx.qcy = cx, cy; tx:SetPoint("CENTER", host, "BOTTOMLEFT", cx, cy) end
+        place(tx, cx, cy, ride)
         if CAN_BEND then
             local set = tx.rawCorner
             if not set then set = tx.SetVertexOffset; tx.rawCorner = set end    -- a picture not made by fx.new
@@ -222,15 +357,18 @@ local function upright(tx, x, y, w, h)
     local dx, dy = w - tx.qsw, h - tx.qsh
     if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
     if dx + dy > 0.025 then tx.qsw, tx.qsh = w, h; tx:SetSize(w, h) end
-    dx, dy = x - tx.qcx, y - tx.qcy
-    if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
-    if dx + dy > 0.025 then tx.qcx, tx.qcy = x, y; tx:SetPoint("CENTER", host, "BOTTOMLEFT", x, y) end
+    place(tx, x, y, follows(tx, x, y))
 end
 -- A w by h rectangle around (x, y) whose top points along the unit vector (ux, uy).
 function fx.rect(tx, x, y, w, h, ux, uy)
     if tx.off then return end
     if not CAN_BEND then ux, uy = 0, 1 end       -- this client cannot turn pictures: draw it upright
-    if FAST and ux == 0 and uy == 1 and w > 0.01 and h > 0.01 and not tx.qpin then return upright(tx, x, y, w, h) end
+    if FAST and ux == 0 and uy == 1 and w > 0.01 and h > 0.01 and not tx.qpin then
+        if not fx.pin then return upright(tx, x, y, w, h) end
+        tx.qup = nil                             -- 1.2.3: by its corners (fx.measure)
+        w, h = w * 0.5, h * 0.5
+        return pinTo(tx, follows(tx, x, y), x - w, y + h, x - w, y - h, x + w, y + h, x + w, y - h)
+    end
     local rx, ry = uy * w * 0.5, -ux * w * 0.5
     local tx_, ty_ = ux * h * 0.5, uy * h * 0.5
     fx.quad(tx, x - rx + tx_, y - ry + ty_, x - rx - tx_, y - ry - ty_, x + rx + tx_, y + ry + ty_, x + rx - tx_, y + ry - ty_)
@@ -245,7 +383,10 @@ function fx.disc(tx, x, y, size, c, s, flat)
                 x + ax + bx, y + (ay + by) * flat, x + ax - bx, y + (ay - by) * flat)
 end
 function fx.canBend() return CAN_BEND end
-function ns.SetDraw(how) FAST = (how ~= "box") end
+function ns.SetDraw(how)
+    FAST = (how ~= "box")
+    if fx.pin == nil then fx.measure() end       -- 1.2.3: once, when the game starts
+end
 function fx.cell(tx, i, cols, rows)
     local c, r = i % cols, (i - i % cols) / cols
     tx:SetTexCoord(c / cols, (c + 1) / cols, r / rows, (r + 1) / rows)
@@ -390,11 +531,25 @@ end
 function Trail:Refine(m)
     local X, Y, A, D = self.x, self.y, self.age, self.d
     local PX, PY, PA, PD = self.px, self.py, self.pa, self.pd
-    for _ = 1, 2 do
+    -- 1.2.3: a strip that takes fewer points (self.thin times as far apart, see Update) is smoothed once and more
+    -- gently: by as much on the screen as the full set of points is by the two passes below. So it keeps the shape
+    -- of the full strip and does not cut its corners.
+    local thin = self.thin or 1
+    for _ = 1, (thin > 1) and 0 or 2 do
         local lx, ly = X[0], Y[0]
         for i = 1, m - 1 do
             local x, y = X[i], Y[i]
             X[i], Y[i] = (lx + 2 * x + X[i + 1]) * 0.25, (ly + 2 * y + Y[i + 1]) * 0.25
+            lx, ly = x, y
+        end
+    end
+    if thin > 1 then
+        local w = 0.5 / (thin * thin)
+        if w > 0.25 then w = 0.25 end
+        local lx, ly = X[0], Y[0]
+        for i = 1, m - 1 do
+            local x, y = X[i], Y[i]
+            X[i], Y[i] = x + (lx + X[i + 1] - 2 * x) * w, y + (ly + Y[i + 1] - 2 * y) * w
             lx, ly = x, y
         end
     end
@@ -522,7 +677,9 @@ function Trail:Update()
     if self.off then return end
     local c, S, t = self.c, fx.scale, fx.t
     local X, Y, A, D, NX, NY, HW = self.x, self.y, self.age, self.d, self.nx, self.ny, self.hw
-    local every = fx.lean and 1 / 30 or TRAIL_EVERY
+    self.upd = t                                 -- 1.2.3: the look asked for this trail at this drawing (see frame)
+    -- 1.2.3: in sparing mode the look is drawn about 35 times a second, and the strip is built anew each time
+    local every = fx.lean and 1 / 40 or TRAIL_EVERY
     if fx.rt.rate then every = 1 / fx.rt.rate end
     fx.lap("ribbon: head")                       -- 1.2.2: /mca profile times the parts of a trail too
     if self.shown > 0 and self.built and t >= self.built and t - self.built < every - 0.0005 then
@@ -567,7 +724,23 @@ function Trail:Update()
     local stretch = c.time / span        -- ages are given as if the trail had its whole time, so it still fades to its end
     local step = span / (take - 1)
     local sparse = self.sparse                    -- 1.2.2: 2 or 4: every 2nd or 4th point of the full set
-    if full and type(sparse) == "number" and sparse > 1 then step = step * sparse end
+    -- 1.2.3: how many points a strip takes goes by how long it is, at any speed. It took every one of them whenever
+    -- the mouse went fast: the Paladin's ribbon was 38 pieces of 3 pixels then, each sent to the game anew at every
+    -- drawing, and that was most of what a cursor on the move cost.
+    --   a slow strip (it covers its whole time): every 2nd or 4th point of the full set, as before
+    --   a fast one (cut off at c.long): as many points as make pieces of about 11 pixels (14 in sparing mode),
+    --   and at least 12 pieces, so that it still fades evenly along its length
+    -- self.thin: how many times as far apart the points are than those of the full set (Refine smooths by it)
+    local thin = 1
+    if full then
+        if type(sparse) == "number" and sparse > 1 then step = step * sparse; thin = sparse end
+    elseif fx.rt.points ~= 1 then
+        local n = floor(c.long / ((fx.lean and 14 or 11) * (c.smooth and 2 or 1)) + 0.99)
+        local least = c.smooth and 6 or 12
+        if n < least then n = least end
+        if n < take - 1 then thin = (take - 1) / n; step = span / n end
+    end
+    self.thin = thin
     local m = 0
     X[0], Y[0], A[0], D[0], NX[0], NY[0] = hx[hHead], hy[hHead], 0, hd[hHead], hnx[hHead], hny[hHead]
     local p, used = hHead, 1             -- p: the remembered point just younger than the one being placed
@@ -689,11 +862,11 @@ function Trail:Update()
     local pieces = c.smooth and 2 * (take - 1) or take
     local need = len / (9 * S)
     local was, f = type(sparse) == "number" and sparse or 1, 1
-    if fx.lean then                                             -- 0.18: only when over the cost budget, and only a slow trail
-        local r = need / pieces
-        if r < (was >= 2 and 0.66 or 0.6) then f = 2 end
-        if r < (was >= 4 and 0.33 or 0.3) then f = 4 end
-    end
+    -- 1.2.3: always, not only in sparing mode (0.18). A piece may be about 11 pixels long, 14 in sparing mode. Every
+    -- 4th point only for a strip of 36 pieces or more: one of 24 would be left with too few to fade evenly.
+    local r, lean = need / pieces, fx.lean
+    if r < (lean and (was >= 2 and 0.84 or 0.78) or (was >= 2 and 0.69 or 0.64)) then f = 2 end
+    if pieces >= 36 and r < (lean and (was >= 4 and 0.43 or 0.39) or (was >= 4 and 0.35 or 0.32)) then f = 4 end
     if fx.rt.points then f = fx.rt.points end
     self.sparse = f > 1 and f or false
     for i = m + 1, self.shown do
@@ -702,6 +875,30 @@ function Trail:Update()
     end
     self.shown = m
     fx.lap("rest of the look")
+end
+-- 1.2.3: on a frame the look is not drawn on, the cursor's end of the first piece goes with the cursor, so that no
+-- gap opens between a fast cursor and its trail. Two corners of a picture (the strip, what fades in on it, its
+-- glow) are moved as far as the cursor went since; its colour and its stretch of picture stay as they were drawn.
+-- pinQuad is told where the corners are now, so the next drawing puts right only what is not.
+function Trail:Stretch()
+    if self.n < 1 or self.shown < 1 then return end
+    local X, Y = self.x, self.y
+    local x, y = hx[hHead], hy[hHead]
+    local dx, dy = x - X[0], y - Y[0]
+    if dx == 0 and dy == 0 then return end
+    X[0], Y[0], self.d[0] = x, y, hd[hHead]
+    local W, H = fx.W, fx.H
+    for k = 1, 3 do
+        local tx = (k == 1 and self.under[1]) or (k == 2 and self.over[1]) or (k == 3 and self.glow[1])
+        local q = tx and tx.on and tx.pinned and not tx.qpa and tx.crq
+        if q and tx.qW == W and tx.qH == H and q[1] < 1e8 and q[5] < 1e8 then
+            local set = tx.rawCorner
+            local ax, ay, bx, by = q[1] + dx, q[2] + dy, q[5] + dx, q[6] + dy
+            q[1], q[2], q[5], q[6] = ax, ay, bx, by
+            set(tx, 1, ax, ay - H)
+            set(tx, 3, bx - W, by - H)
+        end
+    end
 end
 
 -- ------------------------------------------------------------------ live: the game's own spell effects
@@ -923,6 +1120,7 @@ local function buttonUp(b)
     held[b] = false; heldN = heldN - 1
 end
 function ns.ButtonEvent(event, b)
+    held.seen = true                             -- 1.2.3: this game tells of its buttons (see poll)
     if event == "GLOBAL_MOUSE_DOWN" then buttonDown(b) else buttonUp(b) end
 end
 -- Called every frame. `on`: the look is on screen and may answer.
@@ -933,6 +1131,14 @@ local function poll()                            -- which buttons are down now (
         if askDown and not pcall(askDown, "LeftButton") then askDown = false end
     end
     if askDown then
+        -- 1.2.3: a game that tells of every button itself is asked on every eighth frame only. That is still there to
+        -- put right a button whose letting go the game did not tell of (let go outside its window); on every frame
+        -- it was two calls to the game that nearly always said what was known.
+        if held.seen then
+            local n = (held.skip or 0) + 1
+            if n < 8 then held.skip = n; return end
+            held.skip = 0
+        end
         for i = 1, #BUTTONS do
             local b = BUTTONS[i]
             if askDown(b) then buttonDown(b) else buttonUp(b) end
@@ -1601,7 +1807,7 @@ function ns.CostReport()
     if not clockMs then return "this game version cannot measure it" end
     if not cost.avg then return "measuring ..." end
     return string.format("%.3f ms a frame on average, %.3f ms at most, %.0f frames a second; %s", cost.avg, cost.max, cost.fps,
-        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points, about 60 drawings a second" or "drawn in full")
+        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points, about 35 drawings a second (the cursor still follows the mouse on every frame)" or "drawn in full")
 end
 -- 1.2.2: the same as a share of the frame, the way the game's own addon list shows it
 function ns.CostShare()
@@ -1661,10 +1867,19 @@ end
 -- about 60 times a second (1.2.2; it was 100, which spared nothing below 100 frames a second).
 local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 66
 local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
+-- 1.2.3: the cursor's own pieces ride on the carrier and are at the mouse on every frame, so the look itself need
+-- not be drawn that often. On the move it is drawn about 60 times a second at any frame rate (LEAN_STEP, which
+-- was the step of sparing mode only; before, a cursor on the move was drawn on every frame), and about 35 times
+-- in sparing mode and with "Light on the CPU" (LIGHT_STEP).
+LIGHT_STEP = 1 / 36
 local awake, owed, lastX, lastY = AWAKE, 0, -1, -1
 local since = 0                                 -- seconds since the look was last drawn
 local skipped, frameDt = 0, 1 / 60                -- frames not drawn since; the usual length of a frame
-function ns.RestReport() return (awake <= 0) and "resting: drawn 30 times a second" or "awake: drawn every frame" end
+function ns.RestReport()
+    if awake <= 0 then return "resting: drawn 30 times a second" end
+    return "awake: its own pieces follow the mouse on every frame, the look is drawn about " ..
+        (((DB and DB.light) or fx.lean) and "35" or "60") .. " times a second"
+end
 local raiseIn = 0
 
 -- 1.1.0: three things the other cursor addons taught.
@@ -1746,6 +1961,7 @@ local function frame(_, dt)
     if raiseIn <= 0 then
         raiseIn = 0.25
         if host.Raise then host:Raise() end
+        carrier.es = nil                         -- 1.2.3: and the scale and size of the screen are asked for again
     end
     if dt > 0.05 then dt = 0.05 end
     liveCheck(dt)
@@ -1754,13 +1970,19 @@ local function frame(_, dt)
         for _, tx in ipairs(look.textures) do tx:Hide() end
         fade = 0
     end
-    local es = UIParent:GetEffectiveScale()
+    -- 1.2.3: the scale of the screen and its size were asked of the game on every frame, three calls that all but
+    -- never say anything new. They are asked four times a second now (with the Raise above).
+    local es = carrier.es
+    if not es then
+        es = UIParent:GetEffectiveScale()
+        carrier.es = es
+        fx.W, fx.H = host:GetWidth() or 0, host:GetHeight() or 0
+    end
     local mx, my = GetCursorPosition()
     local cx, cy = mx / es, my / es
     local rdx, rdy = 0, 0                        -- how far the mouse really moved since the last frame
     if prevX then rdx, rdy = cx - prevX, cy - prevY end
     prevX, prevY = cx, cy
-    fx.W, fx.H = host:GetWidth() or 0, host:GetHeight() or 0
     local on, want = shouldShow()
     local turning = on and not want and IsMouselooking and IsMouselooking() and true or false
     if not turning then lookX, lookY = mx, my end           -- the cursor comes back here after a camera turn
@@ -1786,25 +2008,63 @@ local function frame(_, dt)
     if fade > 0.999 then fade = 1 end
     if hostAlpha ~= fade then hostAlpha = fade; host:SetAlpha(fade) end
     liveDraw(fade * DB.intensity)
+    -- 1.2.3: the cursor's own pieces hang on the carrier: this one call moves them all to the mouse, on every frame
+    local moved = false
+    if FAST then
+        local car, W, H = carrier, fx.W, fx.H
+        car.cx, car.cy = cx, cy
+        if W ~= car.w or H ~= car.h then car.w, car.h = W, H; car:SetSize(max(W, 1), max(H, 1)) end
+        if cx ~= car.px or cy ~= car.py then
+            car.px, car.py, moved = cx, cy, true
+            car:SetPoint("CENTER", host, "BOTTOMLEFT", cx, cy)
+        end
+    end
 
     poll(); polled = true
     if cx ~= lastX or cy ~= lastY or fade < 1 or fx.charge > 0 or buttonsBusy() or ns.windowOpen or shake.t >= 0 then awake = AWAKE
     else awake = awake - dt end
     lastX, lastY = cx, cy
     -- 1.2.0 "Light on the CPU": fewer trail points always, about 60 drawings a second on the move, 22 at rest
-    if DB.light then fx.lean = true end
+    if DB.light then fx.lean = true elseif not clockMs then fx.lean = false end
+    -- 1.2.3: see LIGHT_STEP above. Drawn the older way ("box") nothing rides on the carrier, so the look is drawn as before.
     local step
     if awake <= 0 then step = DB.light and LIGHT_REST or REST_STEP
-    else step = (DB.light and LIGHT_STEP) or (fx.lean and LEAN_STEP) or 0 end
+    elseif not FAST then step = (DB.light or fx.lean) and LEAN_STEP or 0
+    elseif DB.light or fx.lean then step = LIGHT_STEP
+    else step = LEAN_STEP end
     -- 1.2.0: drawn every k-th frame, k from the frame rate, so the rhythm is even (every 2nd frame, never 2, 2, 3...);
     -- the look is told the whole time since it was last drawn
     since = since + dt
     local d = (dt < 0.1) and dt or 0.1
     if d > frameDt then frameDt = d else frameDt = frameDt + (d - frameDt) * 0.1 end    -- slower at once, faster slowly
     if step > 0 then
-        local k = math.ceil(step / frameDt - 0.25)
-        skipped = skipped + 1
-        if skipped < k then return end
+        -- 1.2.3: by the time that has gone since the last drawing, not by a count of frames worked out from the
+        -- usual frame. That count came out too low whenever the frames were uneven (after one long frame it took
+        -- every frame for a long one), and a sparing cursor was drawn 50 times a second, not 35. A quarter of a
+        -- frame early is on time: a game at 60 frames a second is not made to skip a frame.
+        if since + 0.25 * ((dt < frameDt) and dt or frameDt) < step then
+            -- 1.2.3: not drawn this time. The cursor's own pieces are at the mouse already (the carrier). The path
+            -- still takes the mouse's new place, and the first piece of every trail the look drew last time is
+            -- stretched to it (Trail:Stretch; the rest of a trail lies still on the path anyway), so that no gap
+            -- opens between a fast cursor and its trail.
+            local trails = look.trails
+            if moved and awake > 0 and trails then
+                local keep, any = fx.t, false
+                for i = 1, #trails do
+                    local tr = trails[i]
+                    if tr.upd == keep and tr.shown > 0 and not tr.off then
+                        if not any then
+                            any = true
+                            fx.t = keep + ((since > 0.05) and 0.05 or since)
+                            remember(cx, cy)
+                            fx.t = keep
+                        end
+                        tr:Stretch()
+                    end
+                end
+            end
+            return
+        end
     end
     skipped = 0
     dt = (since > 0.05) and 0.05 or since
@@ -2042,6 +2302,13 @@ SlashCmdList.AURELIACURSOR = function(msg)
                 say("/mca model list | model <number> [size] | model reset")
             end
         end
+    elseif cmd == "test" and arg:match("^place") then
+        -- 1.2.3: the way pictures are put, for this session only: by their corners, by their middle, or as measured
+        local v = arg:match("^place%s+(%S+)$")
+        if v == "corners" then fx.pin = fx.canBend() ~= false
+        elseif v == "middle" then fx.pin = false
+        elseif v == "auto" then fx.measure() end
+        say("placing: " .. ns.PlaceReport() .. ". Change: /mca test place corners, middle or auto")
     elseif cmd == "test" and arg:match("^ribbon") then
         -- 1.2.2: try a lighter trail by eye, for this session only
         local what, v = arg:match("^ribbon%s+(%S+)%s*(%S*)$")
@@ -2069,6 +2336,7 @@ SlashCmdList.AURELIACURSOR = function(msg)
         say(started and "profile: measuring for five seconds, move the mouse as you play ..." or "profile: this game version cannot measure it")
     elseif cmd == "status" then
         say("cost: " .. ns.CostReport() .. ns.CostShare())
+        say("placing: " .. ns.PlaceReport())
         say("now: " .. ns.RestReport())
         say(ns.SpecReport())
         say("look on screen: " .. (look and look.key or "none") .. (" (chosen: " .. tostring(DB.look) .. ")") ..

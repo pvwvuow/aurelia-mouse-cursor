@@ -706,7 +706,7 @@ local function build()
     local function flag(name, label, tip, after)
         return switch(name, label, function() return db[name] end, function(v) db[name] = v and true or false end, tip, after)
     end
-    flag("light", "Light on the CPU", "Fewer trail points, and the cursor is drawn about 60 times a second on the move (22 at rest) instead of every frame. For a slow computer or a very high frame rate.")
+    flag("light", "Light on the CPU", "Fewer trail points, and the look is drawn about 35 times a second on the move (22 at rest); its own pieces still follow the mouse on every frame. For a slow computer or a very high frame rate.")
     flag("hideArrow", "Hide the game's own arrow", "Only the drawn cursor is left. Turn it off and the game's arrow lies on top of the cursor.")
     y = y - 3
     local fix = Link(pages[2], "Arrow still there, or a black square?", RW - 14, function() ns.ArrowTest(true) end)
