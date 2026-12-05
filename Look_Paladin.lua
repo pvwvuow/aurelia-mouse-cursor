@@ -32,6 +32,7 @@ local wings, motes = {}, {}
 local sx, sy = 0, 0                      -- middle of the star: exactly the cursor's click point
 local moveF, beatT, tilt, flash, crossAge = 0, 0, 0, 0, nil
 local strike, hit, moteIn, trailAcc, blow = 9, true, 0, 0, 1
+local moteDt = 0                         -- 1.2.2: time the motes have not been moved for (see the end of L.Update)
 
 local function rnd(a, b) return a + (b - a) * random() end
 
@@ -69,7 +70,7 @@ end
 function L.Reset(fx)
     sx, sy = fx.cx, fx.cy
     moveF, tilt, flash, strike, hit, moteIn, trailAcc = 0, 0, 0, 9, true, 0, 0
-    crossAge = nil
+    crossAge, moteDt = nil, 0
     trail:Hide()
     for _, m in ipairs(motes) do m.age, m.life = 1, 0; m.tex:Hide() end
     hammer:Hide(); flashTex:Hide(); crossH:Hide(); crossV:Hide()
@@ -96,6 +97,7 @@ end
 
 function L.Update(fx, dt)
     local S, I, t = fx.scale, fx.intensity, fx.t
+    fx.lap("dot/shadow/glow/shaft")              -- 1.2.2: /mca profile times these parts one by one
 
     sx, sy = fx.cx, fx.cy
     local ds = max(6, 7 * S)                     -- the click point
@@ -117,6 +119,7 @@ function L.Update(fx, dt)
         beam:SetVertexColor(1, 0.90, 0.60, min(1, 0.16 + 0.07 * pulse + 0.35 * flash + 0.3 * ch) * (1 - 0.8 * moveF) * I); beam:Show()
     end
 
+    fx.lap("star")
     -- the star between the wings: a soft heart of light and a four-pointed glint over it. It breathes, twinkles
     -- a little, shrinks in flight and flares under the hammer
     if not L.off.star then
@@ -131,6 +134,7 @@ function L.Update(fx, dt)
         starHot:SetVertexColor(1, 0.88, 0.55, min(1, 0.10 + 0.14 * tw + 0.6 * flash + 0.45 * ch) * (1 - 0.5 * moveF) * I); starHot:Show()
     end
 
+    fx.lap("wings")
     -- the wings. `raise` turns a wing about its root: 0 is level, more is higher. At rest they beat slowly and wide;
     -- in flight they are swept up and back, narrower, and beat fast. The pair leans into a sideways flight.
     beatT = beatT + dt * (2.6 + 9 * moveF)
@@ -157,6 +161,7 @@ function L.Update(fx, dt)
         end
     end
 
+    fx.lap("ribbon")
     -- the ribbon of light on the path, and the sparks that leave it
     trail:Update()
     local n = trail.n
@@ -168,6 +173,7 @@ function L.Update(fx, dt)
             addMote(trail.x[j] + rnd(-6, 6) * S, trail.y[j] + rnd(-4, 6) * S, rnd(-14, 14) * S, rnd(18, 50) * S, rnd(9, 15), rnd(0.5, 0.9), 34)
         end
     end
+    fx.lap("new motes")
     moteIn = moteIn - dt * (1 + 3 * ch)
     if moteIn <= 0 then                          -- motes rising from between the wings
         moteIn = rnd(0.06, 0.14)
@@ -175,6 +181,7 @@ function L.Update(fx, dt)
         addMote(sx + cos(a) * r, sy + sin(a) * r * 0.6, rnd(-10, 10) * S - fx.vx * 0.05, rnd(30, 70) * S, rnd(10, 17), rnd(0.8, 1.3), 46)
     end
 
+    fx.lap("hammer/cross/flash")
     -- the hammer: a click calls it down (L.Click)
     if strike < FALL + FADE then
         strike = strike + dt
@@ -226,8 +233,14 @@ function L.Update(fx, dt)
         flashTex:Hide()
     end
 
+    fx.lap("motes")
+    -- 1.2.2: the motes drift slowly, so they are moved about 30 times a second and not at every drawing (the
+    -- hammer's burst, which flies fast, at every drawing). On a fast screen that is half their cost or less.
+    moteDt = moteDt + dt
+    local dt = moteDt
+    if dt < 1 / 32 and strike >= FALL + FADE then dt = 0 else moteDt = 0 end
     for _, m in ipairs(motes) do
-        if m.age < m.life then
+        if m.age < m.life and dt > 0 then
             m.age = m.age + dt
             local k = m.age / m.life
             if k >= 1 then
