@@ -6,7 +6,7 @@ Much lighter on the CPU, and the same to look at.
 
 - **A picture that only moves costs one call:** most of a cursor (its ring, its dot, the pieces that keep their angle) is now moved by its middle, one call to the game instead of four. What turns or changes its form all the time is drawn by its corners as before. On the Hunter on the move that is less than half the calls.
 - **The budget follows the frame rate:** the addon allowed itself 0.5 ms a frame before it went sparing, which is 7% of a frame at 144 frames a second. Now it is 1% of a frame at any frame rate.
-- **Sparing mode really spares:** a cursor on the move is then drawn about 60 times a second, whatever the frame rate (it was 100, which did nothing below 100 frames a second), and its trails take fewer points.
+- **Sparing mode really spares:** a cursor on the move is then drawn about 60 times a second, whatever the frame rate (it was 100, which did nothing below 100 frames a second), and its trails take fewer points: a slow one every 2nd or 4th point, so that a piece stays about 10 pixels long and the strip keeps its shape.
 - Trails no longer send a shading or a stretch of picture the game already has, do their sums with fewer calls, and do not draw glow too faint to see.
 - An upright picture (a dot, a ring, a glow, a mote) goes straight to its place and size, without the corner work a turned one needs.
 - **Paladin:** its rising motes are moved about 30 times a second instead of at every drawing (the hammer's burst still at every drawing); they drift slowly, so they look the same at a third to half the cost.
@@ -40,7 +40,7 @@ On and off at once, and lighter on the CPU.
 What the other cursor addons do well, and a lighter cursor while it is off.
 
 - **Shake to find:** wave the mouse quickly from side to side and the cursor swells for a moment, with a gold ring spreading out of it. A small wobble does nothing. Switch: Options, or `/mca shake on|off`; `/mca shake test` shows it once.
-- **Where it comes back:** while you hold a mouse button to turn the camera, a small star marks where the cursor will be when you let go. A quick right click shows nothing. Switch: Options, or `/mca mark on|off`.
+- **Where it comes back:** while you hold a mouse button to turn the camera, a small star marks where the cursor will be when you let go. A quick right click shows nothing. Switch: Options ("Keep up with the mouse"), or `/mca lead on|off`.
 - **Catches up with the mouse:** what an addon draws reaches the screen a frame after the mouse was read, so on the move it trailed behind. It is now drawn ahead by most of that frame's movement, and exactly on the mouse the moment it stops. Switch: Options ("Keep up with the mouse"), or `/mca lead on|off`.
 - **Trails turn back cleanly:** where the path turns right back (a quick shake, a zigzag) a strip of light used to end in a straight, hard-edged cut. It now fades out towards the turn.
 - **Lighter while it is off:** switched off, or set to "Only while I am in combat" and out of combat, the addon looks at the mouse five times a second instead of every frame. Combat wakes it at once.

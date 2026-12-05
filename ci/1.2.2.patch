@@ -246,11 +246,32 @@ diff --git a/Core.lua b/Core.lua
      self.built = t
 +    fx.lap("ribbon: shape")
  
-@@ -530,2 +653,3 @@
+@@ -440,3 +563,4 @@
+     local step = span / (take - 1)
+-    if self.sparse and full then step = step * 2 end
++    local sparse = self.sparse                    -- 1.2.2: 2 or 4: every 2nd or 4th point of the full set
++    if full and type(sparse) == "number" and sparse > 1 then step = step * sparse end
+     local m = 0
+@@ -530,8 +654,17 @@
      for i = 0, m do HW[i] = self:Width(i, half, head) end
 +    fx.lap("ribbon: pieces")
      for i = 1, m do self:Piece(i) end
-@@ -545,20 +669,25 @@
+     -- half the points next time when the strip is short for its number of pieces (the mouse moves slowly): the
+     -- points left are every other one of the full set, so nothing moves when it switches
++    -- 1.2.2: and a quarter when it is shorter still. Either way a piece stays under about 11 pixels long, so the
++    -- strip keeps its shape; a little way back before it switches back, so it does not go to and fro.
+     local pieces = c.smooth and 2 * (take - 1) or take
+     local need = len / (9 * S)
+-    self.sparse = fx.lean and need < pieces * 0.6 or false      -- 0.18: only when over the cost budget, and only a slow trail
++    local was, f = type(sparse) == "number" and sparse or 1, 1
++    if fx.lean then                                             -- 0.18: only when over the cost budget, and only a slow trail
++        local r = need / pieces
++        if r < (was >= 2 and 0.66 or 0.6) then f = 2 end
++        if r < (was >= 4 and 0.33 or 0.3) then f = 4 end
++    end
++    self.sparse = f > 1 and f or false
+     for i = m + 1, self.shown do
+@@ -545,20 +678,25 @@
 +-- 1.2.2: the work is one function made once, not a new one every frame (each of those was left to the garbage collector)
 +local liveAlpha = 0
 +local function liveBody()
@@ -292,7 +313,7 @@ diff --git a/Core.lua b/Core.lua
 +    local good, err = pcall(liveBody)
      if not good then liveOff(err); fx.live = false; ns.liveChanged = true end
  end
-@@ -1215,14 +1344,22 @@
+@@ -1215,14 +1353,22 @@
 -local BUDGET = 0.5                               -- milliseconds a frame
 +-- 1.2.2: the budget is a share of the frame, not a fixed time. 0.5 ms a frame was 7% of a frame at 144 frames a
 +-- second and 12% at 240, and up to that the addon took it.
@@ -319,7 +340,7 @@ diff --git a/Core.lua b/Core.lua
 +    if avg > budget then cost.over, cost.under = cost.over + 1, 0 else cost.over = 0 end
 +    if avg < budget * 0.35 then cost.under = cost.under + 1 end
      -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
-@@ -1240,8 +1377,60 @@
+@@ -1240,8 +1386,60 @@
 -        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points" or "drawn in full")
 +        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points, about 60 drawings a second" or "drawn in full")
 +end
@@ -383,7 +404,7 @@ diff --git a/Core.lua b/Core.lua
 +-- about 60 times a second (1.2.2; it was 100, which spared nothing below 100 frames a second).
 +local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 66
  local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
-@@ -1545,3 +1734,19 @@
+@@ -1545,3 +1743,19 @@
 +    elseif cmd == "profile" then
 +        local started = ns.Profile(function(p)
 +            local fps, all = p.frames / p.time, p.all / p.frames
