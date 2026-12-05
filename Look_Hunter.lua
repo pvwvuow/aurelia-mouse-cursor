@@ -117,41 +117,45 @@ function L.Update(fx, dt)
 
     -- the sight ring: it does not turn. A shot makes it jump.
     local size = RING * S * (1 + 0.07 * bump + 0.012 * breath)
-    local a = (0.95 - 0.18 * moveF) * I
-    if red < 0.98 then fx.rect(ringG, sx, sy, size, size, 0, 1); ringG:SetVertexColor(1, 1, 1, a * (1 - red)); ringG:Show() else ringG:Hide() end
-    if red > 0.02 then fx.rect(ringR, sx, sy, size, size, 0, 1); ringR:SetVertexColor(1, 1, 1, a * red); ringR:Show() else ringR:Hide() end
-    local hot = min(1, 0.55 * hold + 0.8 * flash + 0.25 * red * breath)
-    if hot > 0.02 then
-        if red < 0.5 then
-            fx.rect(hotG, sx, sy, size, size, 0, 1); hotG:SetVertexColor(1, 1, 1, hot * I); hotG:Show(); hotR:Hide()
+    if not L.off.ring then                   -- 1.2.1: not even worked out while off
+        local a = (0.95 - 0.18 * moveF) * I
+        if red < 0.98 then fx.rect(ringG, sx, sy, size, size, 0, 1); ringG:SetVertexColor(1, 1, 1, a * (1 - red)); ringG:Show() else ringG:Hide() end
+        if red > 0.02 then fx.rect(ringR, sx, sy, size, size, 0, 1); ringR:SetVertexColor(1, 1, 1, a * red); ringR:Show() else ringR:Hide() end
+        local hot = min(1, 0.55 * hold + 0.8 * flash + 0.25 * red * breath)
+        if hot > 0.02 then
+            if red < 0.5 then
+                fx.rect(hotG, sx, sy, size, size, 0, 1); hotG:SetVertexColor(1, 1, 1, hot * I); hotG:Show(); hotR:Hide()
+            else
+                fx.rect(hotR, sx, sy, size, size, 0, 1); hotR:SetVertexColor(1, 1, 1, hot * I); hotR:Show(); hotG:Hide()
+            end
         else
-            fx.rect(hotR, sx, sy, size, size, 0, 1); hotR:SetVertexColor(1, 1, 1, hot * I); hotR:Show(); hotG:Hide()
+            hotG:Hide(); hotR:Hide()
         end
-    else
-        hotG:Hide(); hotR:Hide()
-    end
 
-    -- a fast move leaves two faint after-images of the ring behind it (only then; they are nothing at rest)
-    local e = min(1, dt * 26)
-    g1x, g1y = g1x + (sx - g1x) * e, g1y + (sy - g1y) * e
-    g2x, g2y = g2x + (g1x - g2x) * e, g2y + (g1y - g2y) * e
-    if moveF > 0.08 and red < 0.5 then
-        fx.rect(ghost[1], g1x, g1y, size, size, 0, 1); ghost[1]:SetVertexColor(1, 1, 1, 0.30 * moveF * I); ghost[1]:Show()
-        fx.rect(ghost[2], g2x, g2y, size, size, 0, 1); ghost[2]:SetVertexColor(1, 1, 1, 0.14 * moveF * I); ghost[2]:Show()
-    else
-        ghost[1]:Hide(); ghost[2]:Hide()
+        -- a fast move leaves two faint after-images of the ring behind it (only then; they are nothing at rest)
+        local e = min(1, dt * 26)
+        g1x, g1y = g1x + (sx - g1x) * e, g1y + (sy - g1y) * e
+        g2x, g2y = g2x + (g1x - g2x) * e, g2y + (g1y - g2y) * e
+        if moveF > 0.08 and red < 0.5 then
+            fx.rect(ghost[1], g1x, g1y, size, size, 0, 1); ghost[1]:SetVertexColor(1, 1, 1, 0.30 * moveF * I); ghost[1]:Show()
+            fx.rect(ghost[2], g2x, g2y, size, size, 0, 1); ghost[2]:SetVertexColor(1, 1, 1, 0.14 * moveF * I); ghost[2]:Show()
+        else
+            ghost[1]:Hide(); ghost[2]:Hide()
+        end
     end
 
     -- the four arrowheads, each pointing at the point
-    local d = (dist + max(-2, kick)) * S
-    local cs = CHEV * S * (1 + 0.1 * hold)
-    for i = 1, 4 do
-        local ang = (i - 1) * pi / 2
-        local ux, uy = cos(ang), sin(ang)                -- out from the point; the picture's top is its tail
-        local x, y = sx + ux * d, sy + uy * d
-        local g, r = chevG[i], chevR[i]
-        if red < 0.98 then fx.rect(g, x, y, cs, cs, ux, uy); g:SetVertexColor(1, 1, 1, (1 - red) * I); g:Show() else g:Hide() end
-        if red > 0.02 then fx.rect(r, x, y, cs, cs, ux, uy); r:SetVertexColor(1, 1, 1, red * I); r:Show() else r:Hide() end
+    if not L.off.chev then                   -- 1.2.1: not even worked out while off
+        local d = (dist + max(-2, kick)) * S
+        local cs = CHEV * S * (1 + 0.1 * hold)
+        for i = 1, 4 do
+            local ang = (i - 1) * pi / 2
+            local ux, uy = cos(ang), sin(ang)                -- out from the point; the picture's top is its tail
+            local x, y = sx + ux * d, sy + uy * d
+            local g, r = chevG[i], chevR[i]
+            if red < 0.98 then fx.rect(g, x, y, cs, cs, ux, uy); g:SetVertexColor(1, 1, 1, (1 - red) * I); g:Show() else g:Hide() end
+            if red > 0.02 then fx.rect(r, x, y, cs, cs, ux, uy); r:SetVertexColor(1, 1, 1, red * I); r:Show() else r:Hide() end
+        end
     end
 
     -- the bow being drawn: a gold line runs round the ring from the top

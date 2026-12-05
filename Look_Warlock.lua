@@ -27,7 +27,10 @@ local used = 0
 local sx, sy, orbit, moveF, burstT, burstP, drainIn, moteIn, dirA, reach = 0, 0, 0, 0, 9, 1, 0, 0, 2.25, 0
 
 local function rnd(a, b) return a + (b - a) * random() end
-local function free(list) for _, p in ipairs(list) do if p.age >= p.life then return p end end end
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
+    for _, p in ipairs(list) do if p.age >= p.life then return p end end
+end
 
 function L.Init(fx)
     pool  = fx.new("BACKGROUND", -8, "soft", "BLEND")
@@ -40,7 +43,7 @@ function L.Init(fx)
     for i = 1, MAX_WISP do wisps[i] = { tex = fx.new("BACKGROUND", -5, "mist", "BLEND"), life = 0, age = 1 } end
     fx.part("bolt")
     burstRing = fx.new("ARTWORK", -1, "ring", "BLEND")
-    fx.part("tendrils")
+    fx.part()                            -- 1.2.1: strokes shared by the tendrils and the Shadow Bolts; each is drawn only while its part is on
     for i = 1, MAX_BEAM do beams[i] = fx.new("ARTWORK", 1, "beam", "ADD") end
     fx.part("souls")
     for i = 1, 2 do
@@ -133,13 +136,15 @@ function L.Update(fx, dt)
     -- the flame on the click point leans back from the way the cursor goes
     local lean = max(-0.6, min(-fx.vx / 1500, 0.6))
     local ux, uy = sin(lean), cos(lean)
-    for i, f in ipairs(flames) do
-        local o = 0.10 * sin(t * (2.1 + 0.7 * i) + f.sway)
-        local co, so = cos(o), sin(o)
-        local hx, hy = ux * co - uy * so, ux * so + uy * co
-        local hh = f.h * S * (1 + 0.3 * moveF + 0.5 * ch + 0.4 * bf)
-        flame(fx, f.tex, t * FPS + f.off, sx - hx * 5 * S, sy - hy * 5 * S, hh * 0.9, hh, hx, hy)
-        f.tex:SetVertexColor(1, 1, 1, I); f.tex:Show()
+    if not L.off.flame then                   -- 1.2.1: not even worked out while off
+        for i, f in ipairs(flames) do
+            local o = 0.10 * sin(t * (2.1 + 0.7 * i) + f.sway)
+            local co, so = cos(o), sin(o)
+            local hx, hy = ux * co - uy * so, ux * so + uy * co
+            local hh = f.h * S * (1 + 0.3 * moveF + 0.5 * ch + 0.4 * bf)
+            flame(fx, f.tex, t * FPS + f.off, sx - hx * 5 * S, sy - hy * 5 * S, hh * 0.9, hh, hx, hy)
+            f.tex:SetVertexColor(1, 1, 1, I); f.tex:Show()
+        end
     end
 
     used = 0
@@ -147,47 +152,51 @@ function L.Update(fx, dt)
 
     -- Corruption: tendrils of shadow writhe out of the flame. Each is a chain of strokes along a slow, moving wave
     reach = reach + (ch - reach) * min(1, dt * 4)
-    for i = 1, TENDRIL do
-        local base = (i / TENDRIL) * 2 * pi + 0.4 * sin(t * 0.5 + i) + 0.6 * sin(t * 0.23 * i)
-        local len = (30 + 8 * sin(t * 1.3 + i * 2) + 50 * reach) * S
-        local px, py = sx, sy
-        for j = 1, SEG do
-            local k = j / SEG
-            local a = base + 0.9 * k * sin(t * 2.2 + i * 1.7 - k * 4)
-            local x, y = sx + cos(a) * len * k, sy + sin(a) * len * k * 0.8
-            local w = (5.5 * (1 - k) + 1.2) * S
-            local al = (1 - k * 0.85) * (0.55 + 0.3 * reach) * I
-            stroke(fx, px, py, x, y, w * 2.6, 0.45, 0.08, 0.75, al * 0.35)     -- the violet haze round it
-            stroke(fx, px, py, x, y, w, 0.75 + 0.25 * k, 0.35, 1, al)
-            px, py = x, y
+    if not L.off.tendrils then                   -- 1.2.1: not even worked out while off
+        for i = 1, TENDRIL do
+            local base = (i / TENDRIL) * 2 * pi + 0.4 * sin(t * 0.5 + i) + 0.6 * sin(t * 0.23 * i)
+            local len = (30 + 8 * sin(t * 1.3 + i * 2) + 50 * reach) * S
+            local px, py = sx, sy
+            for j = 1, SEG do
+                local k = j / SEG
+                local a = base + 0.9 * k * sin(t * 2.2 + i * 1.7 - k * 4)
+                local x, y = sx + cos(a) * len * k, sy + sin(a) * len * k * 0.8
+                local w = (5.5 * (1 - k) + 1.2) * S
+                local al = (1 - k * 0.85) * (0.55 + 0.3 * reach) * I
+                stroke(fx, px, py, x, y, w * 2.6, 0.45, 0.08, 0.75, al * 0.35)     -- the violet haze round it
+                stroke(fx, px, py, x, y, w, 0.75 + 0.25 * k, 0.35, 1, al)
+                px, py = x, y
+            end
         end
     end
 
     -- the souls: violet sparks circling on a tilted ring, each with a tail of where it has been
     orbit = orbit + dt * (1.8 + 5 * ch)
-    for i, sl in ipairs(souls) do
-        local a = orbit + (i - 1) * pi
-        local r = (32 - 14 * ch) * S
-        local x, y = sx + cos(a) * r, sy + 6 * S + sin(a) * r * 0.4 + 3 * S * sin(t * 2.3 + i)
-        local near = 0.5 - 0.5 * sin(a)
-        -- the tail: a new point every frame, the oldest let go
-        for j = TAIL, 2, -1 do sl.tx[j], sl.ty[j] = sl.tx[j - 1], sl.ty[j - 1] end
-        sl.tx[1], sl.ty[1] = x, y
-        if sl.n < TAIL then
-            sl.n = sl.n + 1
-            if sl.n == 1 then for j = 2, TAIL do sl.tx[j], sl.ty[j] = x, y end end
+    if L.off.souls then for _, sl in ipairs(souls) do sl.n = 0 end else   -- 1.2.1: off, the souls are not worked out
+        for i, sl in ipairs(souls) do
+            local a = orbit + (i - 1) * pi
+            local r = (32 - 14 * ch) * S
+            local x, y = sx + cos(a) * r, sy + 6 * S + sin(a) * r * 0.4 + 3 * S * sin(t * 2.3 + i)
+            local near = 0.5 - 0.5 * sin(a)
+            -- the tail: a new point every frame, the oldest let go
+            for j = TAIL, 2, -1 do sl.tx[j], sl.ty[j] = sl.tx[j - 1], sl.ty[j - 1] end
+            sl.tx[1], sl.ty[1] = x, y
+            if sl.n < TAIL then
+                sl.n = sl.n + 1
+                if sl.n == 1 then for j = 2, TAIL do sl.tx[j], sl.ty[j] = x, y end end
+            end
+            for j = 2, TAIL do
+                local k = (j - 1) / TAIL
+                local w = (13 - 9 * k) * S
+                fx.rect(sl.tail[j], sl.tx[j], sl.ty[j], w, w, 0, 1)
+                sl.tail[j]:SetVertexColor(0.65, 0.3, 1, (1 - k) * 0.55 * I); sl.tail[j]:Show()
+            end
+            sl.tail[1]:Hide()
+            local gs = (22 + 6 * pulse) * S * (0.8 + 0.3 * near)
+            fx.rect(sl.glow, x, y, gs, gs, 0, 1); sl.glow:SetVertexColor(0.7, 0.3, 1, (0.6 + 0.3 * near) * I); sl.glow:Show()
+            local hs = (13 + 3 * pulse) * S * (0.8 + 0.3 * near)
+            fx.rect(sl.hot, x, y, hs, hs, cos(t * 3 + i), sin(t * 3 + i)); sl.hot:SetVertexColor(1, 0.85, 1, (0.7 + 0.3 * near) * I); sl.hot:Show()
         end
-        for j = 2, TAIL do
-            local k = (j - 1) / TAIL
-            local w = (13 - 9 * k) * S
-            fx.rect(sl.tail[j], sl.tx[j], sl.ty[j], w, w, 0, 1)
-            sl.tail[j]:SetVertexColor(0.65, 0.3, 1, (1 - k) * 0.55 * I); sl.tail[j]:Show()
-        end
-        sl.tail[1]:Hide()
-        local gs = (22 + 6 * pulse) * S * (0.8 + 0.3 * near)
-        fx.rect(sl.glow, x, y, gs, gs, 0, 1); sl.glow:SetVertexColor(0.7, 0.3, 1, (0.6 + 0.3 * near) * I); sl.glow:Show()
-        local hs = (13 + 3 * pulse) * S * (0.8 + 0.3 * near)
-        fx.rect(sl.hot, x, y, hs, hs, cos(t * 3 + i), sin(t * 3 + i)); sl.hot:SetVertexColor(1, 0.85, 1, (0.7 + 0.3 * near) * I); sl.hot:Show()
     end
 
     -- the Shadow Bolts: a dark heart in a violet glow, a tail of shadow behind

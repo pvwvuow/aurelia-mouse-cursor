@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1
+
+A part that is switched off is now really off.
+
+- **Off means off:** a part switched off under This cursor is no longer worked out at all. Before, it was only hidden: its trail kept following the path and its particles kept flying unseen, so switched back on it showed the path it had missed, and it cost the same as when it was on. Now its particles are not even made, and a cursor with everything off costs about what the addon costs with no effects at all.
+- **Switched back on, a part starts from nothing:** a trail starts at the cursor and grows, no left-over particles appear.
+- **Warlock:** with "Tendrils of shadow" off, a Shadow Bolt still has its tail of shadow (it used to lose it).
+- **Warrior:** with "Cuts on a click" off, a click still flashes and throws sparks.
+
 ## 1.2.0
 
 On and off at once, and lighter on the CPU.

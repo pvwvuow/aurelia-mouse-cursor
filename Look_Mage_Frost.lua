@@ -104,7 +104,8 @@ function L.Reset(fx)
     end
 end
 
-local function free(list)
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
     for _, o in ipairs(list) do if o.age >= o.life then return o end end
 end
 -- One roll of cold: rooted at (x, y), `h` long, pouring along (ux, uy). It drifts with (vx, vy) while it thins away.
@@ -184,13 +185,15 @@ function L.Update(fx, dt)
     local ux, uy = 0, -1
     if ll > 0.01 then ux, uy = leanX / ll, leanY / ll end
     if not fx.canBend() then ux, uy = 0, 1 end   -- this client cannot turn pictures: the cold stands up like a pale flame
-    for i, h in ipairs(head) do
-        local o = 0.12 * sin(t * (1.3 + 0.5 * i) + h.sway)
-        local co, so = cos(o), sin(o)
-        local hx, hy = ux * co - uy * so, ux * so + uy * co
-        local hh = h.h * S * (1 + 0.4 * moveF + 0.5 * ch + 0.25 * flash)
-        cold(fx, h.tex, t * FPS + h.off, sx - hx * 4 * S, sy - hy * 4 * S, hh * 1.05, hh, hx, hy)
-        h.tex:SetVertexColor(1, 1, 1, 0.85 * I); h.tex:Show()
+    if not L.off.cold then                   -- 1.2.1: not even worked out while off
+        for i, h in ipairs(head) do
+            local o = 0.12 * sin(t * (1.3 + 0.5 * i) + h.sway)
+            local co, so = cos(o), sin(o)
+            local hx, hy = ux * co - uy * so, ux * so + uy * co
+            local hh = h.h * S * (1 + 0.4 * moveF + 0.5 * ch + 0.25 * flash)
+            cold(fx, h.tex, t * FPS + h.off, sx - hx * 4 * S, sy - hy * 4 * S, hh * 1.05, hh, hx, hy)
+            h.tex:SetVertexColor(1, 1, 1, 0.85 * I); h.tex:Show()
+        end
     end
     headIn = headIn - dt
     if headIn <= 0 then                           -- rolls of cold keep breaking loose and sinking away
@@ -214,21 +217,23 @@ function L.Update(fx, dt)
     -- Blizzard: the whirl. Every flake circles the cursor on a tilted orbit and is pulled to its place like a
     -- weight on a spring, each with its own strength: the keen ones stay close, the slow ones string out behind.
     orbit = dt * (2.0 + 1.4 * moveF + 6 * ch)
-    for i, w in ipairs(whirl) do
-        w.th = w.th + orbit * (0.8 + 0.05 * (i % 5))
-        local tx, ty, depth = seat(w, S, t, ch)
-        local k, c = w.om * w.om, 1.5 * w.om
-        w.vx = (w.vx + (tx - w.x) * k * dt) / (1 + c * dt)
-        w.vy = (w.vy + (ty - w.y) * k * dt) / (1 + c * dt)
-        w.x, w.y = w.x + w.vx * dt, w.y + w.vy * dt
-        local tex, other = w.front, w.back
-        if depth < 0 then tex, other = w.back, w.front end                   -- the far half of the orbit passes behind the snowflake
-        other:Hide()
-        local twk = 0.75 + 0.25 * sin(t * 7 + w.ph * 3)
-        local ws = w.size * (1 + 0.28 * depth) * (w.crisp and 1.7 or 1.5) * S
-        local a = w.crisp and (t * 1.6 + w.ph) or 0
-        fx.rect(tex, w.x, w.y, ws, ws, sin(a), cos(a))
-        tex:SetVertexColor(0.86, 0.95, 1, (0.72 + 0.28 * depth) * twk * I); tex:Show()
+    if not L.off.whirl then                   -- 1.2.1: not even worked out while off
+        for i, w in ipairs(whirl) do
+            w.th = w.th + orbit * (0.8 + 0.05 * (i % 5))
+            local tx, ty, depth = seat(w, S, t, ch)
+            local k, c = w.om * w.om, 1.5 * w.om
+            w.vx = (w.vx + (tx - w.x) * k * dt) / (1 + c * dt)
+            w.vy = (w.vy + (ty - w.y) * k * dt) / (1 + c * dt)
+            w.x, w.y = w.x + w.vx * dt, w.y + w.vy * dt
+            local tex, other = w.front, w.back
+            if depth < 0 then tex, other = w.back, w.front end                   -- the far half of the orbit passes behind the snowflake
+            other:Hide()
+            local twk = 0.75 + 0.25 * sin(t * 7 + w.ph * 3)
+            local ws = w.size * (1 + 0.28 * depth) * (w.crisp and 1.7 or 1.5) * S
+            local a = w.crisp and (t * 1.6 + w.ph) or 0
+            fx.rect(tex, w.x, w.y, ws, ws, sin(a), cos(a))
+            tex:SetVertexColor(0.86, 0.95, 1, (0.72 + 0.28 * depth) * twk * I); tex:Show()
+        end
     end
 
     -- the band of freezing wind on the path, the cold that spills down out of it and the snow that falls from it

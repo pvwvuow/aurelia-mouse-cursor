@@ -59,7 +59,8 @@ function L.Reset(fx)
     for _, o in ipairs(embers) do o.age, o.life = 1, 0; o.tex:Hide() end
 end
 
-local function free(list)
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
     for _, o in ipairs(list) do if o.age >= o.life then return o end end
 end
 -- One flame: rooted at (x, y), `h` tall, pointing along (ux, uy). It drifts with (vx, vy) while it burns out.
@@ -126,13 +127,15 @@ function L.Update(fx, dt)
     local ll = sqrt(leanX * leanX + leanY * leanY)
     local ux, uy = 0, 1
     if ll > 0.01 then ux, uy = leanX / ll, leanY / ll end
-    for i, h in ipairs(head) do
-        local o = 0.10 * sin(t * (2.1 + 0.7 * i) + h.sway)
-        local co, so = cos(o), sin(o)
-        local hx, hy = ux * co - uy * so, ux * so + uy * co
-        local hh = h.h * S * (1 + 0.35 * moveF + 0.6 * ch + 0.25 * flash)
-        flame(fx, h.tex, t * FPS + h.off, sx - hx * 5 * S, sy - hy * 5 * S, hh * 0.9, hh, hx, hy)
-        h.tex:SetVertexColor(1, 1, 1, I); h.tex:Show()
+    if not L.off.flame then                   -- 1.2.1: not even worked out while off
+        for i, h in ipairs(head) do
+            local o = 0.10 * sin(t * (2.1 + 0.7 * i) + h.sway)
+            local co, so = cos(o), sin(o)
+            local hx, hy = ux * co - uy * so, ux * so + uy * co
+            local hh = h.h * S * (1 + 0.35 * moveF + 0.6 * ch + 0.25 * flash)
+            flame(fx, h.tex, t * FPS + h.off, sx - hx * 5 * S, sy - hy * 5 * S, hh * 0.9, hh, hx, hy)
+            h.tex:SetVertexColor(1, 1, 1, I); h.tex:Show()
+        end
     end
     headIn = headIn - dt
     if headIn <= 0 then                           -- tongues of flame keep breaking loose from it

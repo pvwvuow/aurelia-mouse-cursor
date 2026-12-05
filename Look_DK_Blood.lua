@@ -65,7 +65,8 @@ function L.Reset(fx)
     for _, p in ipairs(pulses) do p.age = 9; p.tex:Hide() end
 end
 
-local function free(list)
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
     for _, o in ipairs(list) do if o.age >= o.life then return o end end
 end
 local function addDrop(x, y, vx, vy, size, life)

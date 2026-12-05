@@ -100,7 +100,8 @@ function L.Reset(fx)
     for _, b in ipairs(bubbles) do b.age, b.life = 9, 1; b.tex:Hide(); b.pop:Hide() end
 end
 
-local function free(list)
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
     for _, o in ipairs(list) do if o.age >= o.life then return o end end
 end
 local function addSpore(x, y, vx, vy, size, life)
@@ -299,14 +300,16 @@ function L.Update(fx, dt)
             local n = sqrt(ux * ux + uy * uy)
             if n > 0.001 then f.ux, f.uy = ux / n, uy / n end
         end
-        local w = f.size * S
-        fx.rect(f.glow, f.x, f.y, w * 2.4, w * 2.4, 0, 1)
-        f.glow:SetVertexColor(0.4, 0.9, 0.1, 0.2 * I); f.glow:Show()
-        fx.rect(f.body, f.x, f.y, w, w, f.ux, f.uy)
-        f.body:SetVertexColor(1, 1, 1, I); f.body:Show()
-        local span = w * 1.9                     -- the wings beat: only their width changes, around the joint
-        fx.rect(f.wings, f.x + f.ux * w * 0.16, f.y + f.uy * w * 0.16, span * (0.62 + 0.38 * sin(t * f.flap + f.ph)), span, f.ux, f.uy)
-        f.wings:SetVertexColor(1, 1, 1, 0.75 * I); f.wings:Show()
+        if not L.off.flies then                  -- 1.2.1: off, a fly still moves (the miasma comes off it) but is not drawn
+            local w = f.size * S
+            fx.rect(f.glow, f.x, f.y, w * 2.4, w * 2.4, 0, 1)
+            f.glow:SetVertexColor(0.4, 0.9, 0.1, 0.2 * I); f.glow:Show()
+            fx.rect(f.body, f.x, f.y, w, w, f.ux, f.uy)
+            f.body:SetVertexColor(1, 1, 1, I); f.body:Show()
+            local span = w * 1.9                 -- the wings beat: only their width changes, around the joint
+            fx.rect(f.wings, f.x + f.ux * w * 0.16, f.y + f.uy * w * 0.16, span * (0.62 + 0.38 * sin(t * f.flap + f.ph)), span, f.ux, f.uy)
+            f.wings:SetVertexColor(1, 1, 1, 0.75 * I); f.wings:Show()
+        end
         -- Virulent Plague: now and then it sheds a dull spore
         f.sporeIn = f.sporeIn - dt * (1 + 2 * min(sp / (300 * S), 1))
         if f.sporeIn <= 0 then

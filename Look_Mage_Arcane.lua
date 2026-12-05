@@ -74,7 +74,8 @@ function L.Reset(fx)
     for _, b in ipairs(bursts) do b.age, b.life = 1, 0; b.tex:Hide() end
 end
 
-local function free(list)
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
     for _, o in ipairs(list) do if o.age >= o.life then return o end end
 end
 local function launch(vx, vy)
@@ -170,13 +171,15 @@ function L.Update(fx, dt)
         local th = orbit + (i - 1) * 2 * pi / CHARGES
         local ex, ey = ORBIT * S * (1 - 0.3 * ch) * cos(th), ORBIT * S * (1 - 0.3 * ch) * 0.40 * sin(th)
         c.x, c.y = ox + ex * ct - ey * st, oy + ex * st + ey * ct
-        local depth = -sin(th)                   -- 1 nearest to the viewer, -1 farthest
-        local w = (14 + 3.5 * depth) * S
-        local tx, other = c.front, c.back
-        if depth < 0 then tx, other = c.back, c.front end
-        other:Hide()
-        fx.rect(tx, c.x, c.y, w, w, sin(t * 3 + i), cos(t * 3 + i))
-        tx:SetVertexColor(1, 1, 1, (0.8 + 0.2 * depth) * I); tx:Show()
+        if not L.off.charges then                -- 1.2.1: off, only where it is (the missiles start there) is worked out
+            local depth = -sin(th)               -- 1 nearest to the viewer, -1 farthest
+            local w = (14 + 3.5 * depth) * S
+            local tx, other = c.front, c.back
+            if depth < 0 then tx, other = c.back, c.front end
+            other:Hide()
+            fx.rect(tx, c.x, c.y, w, w, sin(t * 3 + i), cos(t * 3 + i))
+            tx:SetVertexColor(1, 1, 1, (0.8 + 0.2 * depth) * I); tx:Show()
+        end
     end
 
     -- Arcane Missiles

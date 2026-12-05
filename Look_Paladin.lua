@@ -76,6 +76,7 @@ function L.Reset(fx)
 end
 
 local function addMote(x, y, vx, vy, size, life, rise)
+    if ns.PoolOff(motes) then return end         -- 1.2.1: switched off, none are made
     for _, m in ipairs(motes) do
         if m.age >= m.life then
             m.x, m.y, m.vx, m.vy, m.size, m.life, m.age, m.ph, m.rise = x, y, vx, vy, size, life, 0, rnd(0, 6.28), rise
@@ -111,43 +112,49 @@ function L.Update(fx, dt)
     fx.disc(glow, sx, sy, (112 + 12 * pulse + 60 * flash) * S, 1, 0, 1)
     glow:SetVertexColor(1, 0.78, 0.34, min(1, 0.15 + 0.07 * pulse + 0.45 * flash + 0.16 * ch) * I); glow:Show()
     -- a shaft of light from above. It fades while the cursor flies
-    fx.rect(beam, sx, sy + 74 * S, (24 + 6 * pulse) * S, 196 * S, 0, 1)
-    beam:SetVertexColor(1, 0.90, 0.60, min(1, 0.16 + 0.07 * pulse + 0.35 * flash + 0.3 * ch) * (1 - 0.8 * moveF) * I); beam:Show()
+    if not L.off.shaft then                      -- 1.2.1: parts that are off are not even worked out
+        fx.rect(beam, sx, sy + 74 * S, (24 + 6 * pulse) * S, 196 * S, 0, 1)
+        beam:SetVertexColor(1, 0.90, 0.60, min(1, 0.16 + 0.07 * pulse + 0.35 * flash + 0.3 * ch) * (1 - 0.8 * moveF) * I); beam:Show()
+    end
 
     -- the star between the wings: a soft heart of light and a four-pointed glint over it. It breathes, twinkles
     -- a little, shrinks in flight and flares under the hammer
-    local tw = 0.5 + 0.5 * sin(t * 6.3)
-    local cs = (34 + 5 * pulse + 30 * flash + 14 * ch) * S
-    fx.rect(core, sx, sy, cs, cs, 0, 1)
-    core:SetVertexColor(1, 0.86, 0.50, min(1, 0.55 + 0.15 * pulse + 0.3 * flash + 0.3 * ch) * I); core:Show()
-    local size = (STAR + 4 * pulse + 2 * tw + 26 * flash + 14 * ch) * (1 - 0.25 * moveF) * S
-    fx.rect(star, sx, sy, size, size, 0, 1)
-    star:SetVertexColor(1, 0.97, 0.86, (0.80 + 0.20 * pulse) * I); star:Show()
-    fx.rect(starHot, sx, sy, size * 1.7, size * 1.7, 0, 1)
-    starHot:SetVertexColor(1, 0.88, 0.55, min(1, 0.10 + 0.14 * tw + 0.6 * flash + 0.45 * ch) * (1 - 0.5 * moveF) * I); starHot:Show()
+    if not L.off.star then
+        local tw = 0.5 + 0.5 * sin(t * 6.3)
+        local cs = (34 + 5 * pulse + 30 * flash + 14 * ch) * S
+        fx.rect(core, sx, sy, cs, cs, 0, 1)
+        core:SetVertexColor(1, 0.86, 0.50, min(1, 0.55 + 0.15 * pulse + 0.3 * flash + 0.3 * ch) * I); core:Show()
+        local size = (STAR + 4 * pulse + 2 * tw + 26 * flash + 14 * ch) * (1 - 0.25 * moveF) * S
+        fx.rect(star, sx, sy, size, size, 0, 1)
+        star:SetVertexColor(1, 0.97, 0.86, (0.80 + 0.20 * pulse) * I); star:Show()
+        fx.rect(starHot, sx, sy, size * 1.7, size * 1.7, 0, 1)
+        starHot:SetVertexColor(1, 0.88, 0.55, min(1, 0.10 + 0.14 * tw + 0.6 * flash + 0.45 * ch) * (1 - 0.5 * moveF) * I); starHot:Show()
+    end
 
     -- the wings. `raise` turns a wing about its root: 0 is level, more is higher. At rest they beat slowly and wide;
     -- in flight they are swept up and back, narrower, and beat fast. The pair leans into a sideways flight.
     beatT = beatT + dt * (2.6 + 9 * moveF)
     tilt = tilt + (max(-0.4, min(-fx.vx / 1500, 0.4)) - tilt) * min(1, dt * 7)
     local bend = fx.canBend()
-    for _, w in ipairs(wings) do
-        local ph = beatT - (w.echo and 0.55 or 0)
-        local beat = sin(ph)
-        local raise = 0.05 + (0.30 - 0.12 * moveF - 0.18 * ch) * beat + 0.62 * moveF + 0.42 * ch * (1 - moveF)
-        local a = -w.side * raise + tilt
-        if not bend then a = 0 end               -- this client cannot turn pictures: the wings stay level
-        local ux, uy = sin(a), cos(a)
-        local rx, ry = uy, -ux                   -- the turned picture's right axis
-        local span = WING * S * (1 - 0.20 * moveF + 0.12 * ch) * (w.echo and 1.07 or 1)
-        local high = WING * S * (1 + 0.06 * beat + 0.12 * ch) * (w.echo and 1.07 or 1)
-        local fxr = (w.side > 0) and ROOT_X or (1 - ROOT_X)
-        local rootX, rootY = sx + w.side * 5 * S, sy + 1 * S
-        local cx = rootX - rx * (fxr - 0.5) * span - ux * (0.5 - ROOT_Y) * high
-        local cy = rootY - ry * (fxr - 0.5) * span - uy * (0.5 - ROOT_Y) * high
-        fx.rect(w.tex, cx, cy, span, high, ux, uy)
-        local al = w.echo and (0.24 + 0.22 * moveF + 0.2 * ch) or min(1, 0.74 + 0.26 * flash + 0.2 * ch)
-        w.tex:SetVertexColor(1, 1, 1, al * (0.85 + 0.15 * pulse) * I); w.tex:Show()
+    if not L.off.wing then
+        for _, w in ipairs(wings) do
+            local ph = beatT - (w.echo and 0.55 or 0)
+            local beat = sin(ph)
+            local raise = 0.05 + (0.30 - 0.12 * moveF - 0.18 * ch) * beat + 0.62 * moveF + 0.42 * ch * (1 - moveF)
+            local a = -w.side * raise + tilt
+            if not bend then a = 0 end               -- this client cannot turn pictures: the wings stay level
+            local ux, uy = sin(a), cos(a)
+            local rx, ry = uy, -ux                   -- the turned picture's right axis
+            local span = WING * S * (1 - 0.20 * moveF + 0.12 * ch) * (w.echo and 1.07 or 1)
+            local high = WING * S * (1 + 0.06 * beat + 0.12 * ch) * (w.echo and 1.07 or 1)
+            local fxr = (w.side > 0) and ROOT_X or (1 - ROOT_X)
+            local rootX, rootY = sx + w.side * 5 * S, sy + 1 * S
+            local cx = rootX - rx * (fxr - 0.5) * span - ux * (0.5 - ROOT_Y) * high
+            local cy = rootY - ry * (fxr - 0.5) * span - uy * (0.5 - ROOT_Y) * high
+            fx.rect(w.tex, cx, cy, span, high, ux, uy)
+            local al = w.echo and (0.24 + 0.22 * moveF + 0.2 * ch) or min(1, 0.74 + 0.26 * flash + 0.2 * ch)
+            w.tex:SetVertexColor(1, 1, 1, al * (0.85 + 0.15 * pulse) * I); w.tex:Show()
+        end
     end
 
     -- the ribbon of light on the path, and the sparks that leave it
@@ -197,6 +204,7 @@ function L.Update(fx, dt)
     end
     -- the blow throws a cross of light: a long bar along the ground and a shorter one upright. Both shoot out,
     -- thin and are gone in under half a second
+    if crossAge and L.off.cross then crossAge = nil end
     if crossAge then
         crossAge = crossAge + dt
         local k = crossAge / 0.42
@@ -211,7 +219,7 @@ function L.Update(fx, dt)
             crossV:SetVertexColor(1, 0.90, 0.58, 0.9 * al); crossV:Show()
         end
     end
-    if flash > 0.01 then
+    if flash > 0.01 and not L.off.cross then
         fx.disc(flashTex, sx, sy, (60 + 80 * (1 - flash)) * S, 1, 0, 1)
         flashTex:SetVertexColor(1, 0.95, 0.78, 0.7 * flash * I); flashTex:Show()
     else

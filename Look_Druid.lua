@@ -28,7 +28,10 @@ local used, splash = 0, nil
 local sx, sy, spin, moveF, beamT, beamP, fallDist, lastX, lastY, wide, swayX, swayY = 0, 0, 0, 0, 9, 1, 0, 0, 0, 0, 0, 0
 
 local function rnd(a, b) return a + (b - a) * random() end
-local function free(list) for _, p in ipairs(list) do if p.age >= p.life then return p end end end
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
+    for _, p in ipairs(list) do if p.age >= p.life then return p end end
+end
 
 function L.Init(fx)
     glow  = fx.new("BACKGROUND", -6, "soft", "ADD")
@@ -38,7 +41,7 @@ function L.Init(fx)
                           rgb = { 0.55, 1, 0.45 }, short = 16, full = 70 })
     fx.part("moon")
     splash  = fx.new("BACKGROUND", -4, "ring", "ADD")
-    fx.part("wind")
+    fx.part()                            -- 1.2.1: strokes shared by the wind and Moonfire's sparks; each is drawn only while its part is on
     for i = 1, MAX_BEAM do beams[i] = fx.new("ARTWORK", -1, "beam", "ADD") end
     fx.part("flies")
     for i = 1, FLIES do flies[i] = { tex = fx.new("ARTWORK", 0, "soft", "ADD"), a = rnd(0, 6.28), r = rnd(30, 52), sp = rnd(0.4, 0.9) * ((i % 2 == 0) and 1 or -1), ph = rnd(0, 6.28), bl = rnd(1.5, 3) } end
@@ -125,33 +128,37 @@ function L.Update(fx, dt)
     trail:Update()
     used = 0
 
-    -- the currents of wind: two curls of light turning round the cursor, thin at both ends
-    for c = 1, CURRENT do
-        local a0 = spin * 1.1 + (c - 1) * pi
-        local px, py
-        for j = 0, CSEG do
-            local k = j / CSEG
-            local a = a0 + k * 2.4
-            local r = (20 + 16 * k + 4 * sin(t * 2 + c) + 50 * wide) * S
-            local x = sx + cos(a) * r + swayX * S * k
-            local y = sy + sin(a) * r * 0.62 + swayY * S * k
-            if px then
-                local m = sin(k * pi)
-                stroke(fx, px, py, x, y, (1.2 + 2.2 * m) * S, 0.65, 1, 0.45, (0.18 + 0.5 * m) * (0.7 + 0.3 * sin(t * 3 + c)) * I)
+    -- the currents of wind: two curls of light turning round the cursor, thin at both ends (1.2.1: not even worked out while off)
+    if not L.off.wind then
+        for c = 1, CURRENT do
+            local a0 = spin * 1.1 + (c - 1) * pi
+            local px, py
+            for j = 0, CSEG do
+                local k = j / CSEG
+                local a = a0 + k * 2.4
+                local r = (20 + 16 * k + 4 * sin(t * 2 + c) + 50 * wide) * S
+                local x = sx + cos(a) * r + swayX * S * k
+                local y = sy + sin(a) * r * 0.62 + swayY * S * k
+                if px then
+                    local m = sin(k * pi)
+                    stroke(fx, px, py, x, y, (1.2 + 2.2 * m) * S, 0.65, 1, 0.45, (0.18 + 0.5 * m) * (0.7 + 0.3 * sin(t * 3 + c)) * I)
+                end
+                px, py = x, y
             end
-            px, py = x, y
         end
     end
 
     -- fireflies: each wanders on its own ring and blinks
-    for i, f in ipairs(flies) do
-        f.a = f.a + dt * f.sp * (1 + moveF)
-        local r = (f.r + 8 * sin(t * 0.9 + f.ph) + 40 * wide) * S
-        local x = sx + cos(f.a) * r + 6 * S * sin(t * 2.3 + f.ph) + swayX * S * 1.3
-        local y = sy + sin(f.a) * r * 0.7 + 5 * S * cos(t * 1.9 + f.ph) + swayY * S * 1.3
-        local blink = max(0, sin(t * f.bl + f.ph)) ^ 2
-        local w = (7 + 5 * blink) * S
-        fx.rect(f.tex, x, y, w, w, 0, 1); f.tex:SetVertexColor(0.85, 1, 0.45, (0.15 + 0.85 * blink) * I); f.tex:Show()
+    if not L.off.flies then                   -- 1.2.1: not even worked out while off
+        for i, f in ipairs(flies) do
+            f.a = f.a + dt * f.sp * (1 + moveF)
+            local r = (f.r + 8 * sin(t * 0.9 + f.ph) + 40 * wide) * S
+            local x = sx + cos(f.a) * r + 6 * S * sin(t * 2.3 + f.ph) + swayX * S * 1.3
+            local y = sy + sin(f.a) * r * 0.7 + 5 * S * cos(t * 1.9 + f.ph) + swayY * S * 1.3
+            local blink = max(0, sin(t * f.bl + f.ph)) ^ 2
+            local w = (7 + 5 * blink) * S
+            fx.rect(f.tex, x, y, w, w, 0, 1); f.tex:SetVertexColor(0.85, 1, 0.45, (0.15 + 0.85 * blink) * I); f.tex:Show()
+        end
     end
 
     -- the circling leaves: they lag behind a move (on a spring) and go wide while a button is held
@@ -160,18 +167,20 @@ function L.Update(fx, dt)
     swayX = swayX + (-fx.vx * 0.03 - swayX) * k
     swayY = swayY + (-fx.vy * 0.03 - swayY) * k
     spin = spin + dt * (1.6 + 1.5 * moveF - 0.6 * wide)
-    for i, o in ipairs(orbit) do
-        local a = spin + o.ph
-        local r = (24 + 4 * sin(t * 1.3 + i) + 46 * wide) * S
-        local lag = (0.4 + 0.6 * ((i - 1) / (ORBIT - 1)))
-        local x = sx + cos(a) * r + swayX * S * lag
-        local y = sy + sin(a) * r * 0.62 + swayY * S * lag + 3 * S * sin(t * 2.1 + i)
-        local turnA = t * o.spin + i
-        local sz = LEAF * S * (0.9 + 0.15 * sin(a))
-        -- turning on the wind: the leaf is narrowed as it turns edge-on
-        local edge = 0.55 + 0.45 * math.abs(cos(t * 1.7 + i * 2))
-        fx.rect(o.tex, x, y, sz * edge, sz, cos(turnA), sin(turnA))
-        o.tex:SetVertexColor(1, 1, 1, (0.85 + 0.15 * sin(a)) * I); o.tex:Show()
+    if not L.off.leaves then                   -- 1.2.1: not even worked out while off
+        for i, o in ipairs(orbit) do
+            local a = spin + o.ph
+            local r = (24 + 4 * sin(t * 1.3 + i) + 46 * wide) * S
+            local lag = (0.4 + 0.6 * ((i - 1) / (ORBIT - 1)))
+            local x = sx + cos(a) * r + swayX * S * lag
+            local y = sy + sin(a) * r * 0.62 + swayY * S * lag + 3 * S * sin(t * 2.1 + i)
+            local turnA = t * o.spin + i
+            local sz = LEAF * S * (0.9 + 0.15 * sin(a))
+            -- turning on the wind: the leaf is narrowed as it turns edge-on
+            local edge = 0.55 + 0.45 * math.abs(cos(t * 1.7 + i * 2))
+            fx.rect(o.tex, x, y, sz * edge, sz, cos(turnA), sin(turnA))
+            o.tex:SetVertexColor(1, 1, 1, (0.85 + 0.15 * sin(a)) * I); o.tex:Show()
+        end
     end
 
     -- leaves come loose on the path, one for every so much of it
@@ -204,7 +213,7 @@ function L.Update(fx, dt)
     end
 
     -- Moonfire: a beam of silver light comes down, a crescent at its top
-    if beamT < 0.6 then
+    if beamT < 0.6 and not L.off.moon then       -- 1.2.1: Moonfire off: not even worked out
         beamT = beamT + dt
         local q = min(1, beamT / 0.55)
         local inK = min(1, beamT / 0.06)

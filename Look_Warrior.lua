@@ -32,7 +32,10 @@ local sx, sy, lean, leanV, stab, stabV, flash, flashX, flashY, flashA, flashBig 
 local combo, lastHit, emberAcc, shake, rage = 0, -9, 0, 0, 0
 
 local function rnd(a, b) return a + (b - a) * random() end
-local function free(list) for _, p in ipairs(list) do if p.age >= p.life then return p end end end
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
+    for _, p in ipairs(list) do if p.age >= p.life then return p end end
+end
 
 function L.Init(fx)
     fx.part("trail")
@@ -149,6 +152,8 @@ function L.Update(fx, dt)
                 local g = min(1, c.age / GROW)
                 g = 1 - (1 - g) * (1 - g)
                 if g >= 0.5 and not c.hit then c.hit = true; land(fx, c, S) end
+                if L.off.cuts then c.age = max(c.age, c.hit and c.life or c.age)    -- 1.2.1: off, only the moment it lands (the flash and the sparks) is kept
+                else
                 local l = c.len * g
                 local mx, my = c.x0 + c.dx * l * 0.5, c.y0 + c.dy * l * 0.5      -- torn open from its start
                 local k = c.age / c.life
@@ -172,6 +177,7 @@ function L.Update(fx, dt)
                 else
                     c.core:Hide()
                 end
+                end
             end
         end
     end
@@ -190,13 +196,15 @@ function L.Update(fx, dt)
     local bh, bw = BLADE_H * S, BLADE_W * S
     local tipX, tipY = sx + ux * stab * S + jx, sy + uy * stab * S + jy
     local cx, cy = tipX - ux * bh * 0.46, tipY - uy * bh * 0.46
-    fx.rect(shadow, cx + 2 * S, cy - 3 * S, bh * 1.05, bh * 1.25, ux, uy)
-    shadow:SetVertexColor(0.03, 0, 0, 0.4 * I); shadow:Show()
-    local hs = (34 + 26 * hot) * S
-    fx.rect(heat, cx - ux * bh * 0.2, cy - uy * bh * 0.2, hs, hs * 1.3, ux, uy)
-    heat:SetVertexColor(1, 0.2, 0.05, (0.14 + 0.36 * hot) * I); heat:Show()
-    fx.rect(blade, cx, cy, bw, bh, ux, uy); blade:SetVertexColor(1, 1, 1, I); blade:Show()
-    fx.rect(bladeHot, cx, cy, bw, bh, ux, uy); bladeHot:SetVertexColor(1, 1, 1, min(1, hot + 0.5 * flash) * I); bladeHot:Show()
+    if not L.off.blade then                      -- 1.2.1: off, only where it is (the sparks start there) is worked out
+        fx.rect(shadow, cx + 2 * S, cy - 3 * S, bh * 1.05, bh * 1.25, ux, uy)
+        shadow:SetVertexColor(0.03, 0, 0, 0.4 * I); shadow:Show()
+        local hs = (34 + 26 * hot) * S
+        fx.rect(heat, cx - ux * bh * 0.2, cy - uy * bh * 0.2, hs, hs * 1.3, ux, uy)
+        heat:SetVertexColor(1, 0.2, 0.05, (0.14 + 0.36 * hot) * I); heat:Show()
+        fx.rect(blade, cx, cy, bw, bh, ux, uy); blade:SetVertexColor(1, 1, 1, I); blade:Show()
+        fx.rect(bladeHot, cx, cy, bw, bh, ux, uy); bladeHot:SetVertexColor(1, 1, 1, min(1, hot + 0.5 * flash) * I); bladeHot:Show()
+    end
 
     -- embers lift off its root
     emberAcc = emberAcc + dt * (0.9 + 5 * rage + 16 * ch)
@@ -246,7 +254,7 @@ function L.Update(fx, dt)
 
     -- the star of light where the blow landed, its long ray along the cut
     flash = flash * exp(-dt * 11)
-    if flash > 0.02 then
+    if flash > 0.02 and not L.off.burst then     -- 1.2.1: not even worked out while off
         local c = flashA
         local fs = (95 + 45 * (1 - flash)) * S * flashBig
         fx.rect(flare, flashX, flashY, fs, fs, -c.dy, c.dx)

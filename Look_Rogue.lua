@@ -31,7 +31,10 @@ local ang, angV, target, bump, bumpV, flash, flashHeavy, fade = 0, 0, 0, 0, 0, 0
 local combo, comboT, spendT, side, smokeAcc, dripIn, spent = 0, 9, 9, 1, 0, 1.5, false
 
 local function rnd(a, b) return a + (b - a) * random() end
-local function free(list) for _, p in ipairs(list) do if p.age >= p.life then return p end end end
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
+    for _, p in ipairs(list) do if p.age >= p.life then return p end end
+end
 
 function L.Init(fx)
     shadow = fx.new("BACKGROUND", -8, "soft", "BLEND")

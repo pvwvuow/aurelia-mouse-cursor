@@ -67,7 +67,7 @@ NS.SetLook("druid")
 local dru = NS.ActiveLook()
 NS.SetPart("druid", "moon", false)
 local ev = EVENT_FRAME()
-local function strokes() local c = 0; for _, tx in ipairs(dru.textures) do if tx.part == "wind" and tx._shown then c = c + 1 end end; return c end
+local function strokes() local c = 0; for _, tx in ipairs(dru.textures) do if tx.part == nil and tx._shown and tostring(tx._tfile):find("beam") then c = c + 1 end end; return c end
 tick(host, 200)
 local before = 0; for i = 1, 30 do tick(host, 1); before = math.max(before, strokes()) end
 local after = 0

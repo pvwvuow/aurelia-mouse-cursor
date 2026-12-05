@@ -28,7 +28,10 @@ local bump, bumpV, flash, spin, moveF, moteAcc = 0, 0, 0, 0, 0, 0
 local novaT, novaP, burstA, popT, spent = 9, 1, 0, 9, false
 
 local function rnd(a, b) return a + (b - a) * random() end
-local function free(list) for _, p in ipairs(list) do if p.age >= p.life then return p end end end
+local function free(list)                -- 1.2.1: a pool whose part is switched off makes nothing
+    if ns.PoolOff(list) then return end
+    for _, p in ipairs(list) do if p.age >= p.life then return p end end
+end
 
 function L.Init(fx)
     shadow   = fx.new("BACKGROUND", -8, "soft", "BLEND")

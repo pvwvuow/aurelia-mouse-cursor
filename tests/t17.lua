@@ -20,7 +20,7 @@ for _, key in ipairs(NS.order) do
   local names, seen = {}, {}
   for _, tx in ipairs(l.textures) do if tx.part then seen[tx.part] = (seen[tx.part] or 0) + 1 end end
   for _, tr in ipairs(l.trails) do if tr.part then seen[tr.part] = (seen[tr.part] or 0) + 1 end end
-  local logic = { shaman = { arcs = true, bolt = true } }
+  local logic = { shaman = { arcs = true, bolt = true }, warlock = { tendrils = true } }
   for _, p in ipairs(l.parts) do
     assert(type(p[1]) == "string" and type(p[2]) == "string" and #p[2] <= 34, key .. ": a part has a key and a short name: " .. tostring(p[2]))
     assert(not names[p[1]], key .. ": no part twice"); names[p[1]] = true

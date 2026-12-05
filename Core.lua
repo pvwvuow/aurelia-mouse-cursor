@@ -7,7 +7,7 @@ local ADDON, ns = ...
 local sqrt, min, max, floor, abs = math.sqrt, math.min, math.max, math.floor, math.abs
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 ns.TEX = TEX
-ns.VERSION = "1.2.0"
+ns.VERSION = "1.2.1"
 ns.afterLogin = {}
 local HIST = 128                         -- remembered cursor positions
 
@@ -262,6 +262,7 @@ function Trail:Hide()
         if self.glow[i] then self.glow[i]:Hide() end
     end
     self.shown, self.n, self.len, self.built = 0, 0, 0, nil
+    self.born = fx.t                     -- 1.2.1: drawn again, it starts from here, not from the path it missed
 end
 -- For a smooth strip: takes the shake of the hand out of the m + 1 points taken from the path, then puts a point
 -- between every two of them on the curve through their neighbours, so a tight turn is round and not a row of
@@ -420,6 +421,15 @@ function Trail:Update()
                 break
             end
             p0 = q; used0 = used0 + 1
+        end
+    end
+    -- 1.2.1: a trail that was hidden (switched off, a look change) covers only the time since it came back
+    if self.born then
+        local alive = t - self.born
+        if alive >= c.time then self.born = nil
+        elseif alive < span then
+            if alive < 0.02 then return end
+            span = alive
         end
     end
     local full = span >= c.time - 1e-6
@@ -1274,6 +1284,18 @@ function ns.SetPart(key, part, on)
     o[part] = (not on) and true or nil
     if next(o) == nil then DB.off[key] = nil end
     ns.ApplyParts(ns.looks[key])
+    -- 1.2.1: what was flying when a part changed is cleared, so a part switched back on starts from nothing
+    -- (switched off, its particles are not even made: see ns.PoolOff)
+    local l = ns.looks[key]
+    if l == ns.ActiveLook() and l.textures and l.Reset then pcall(l.Reset, fx) end
+end
+-- 1.2.1: a pool of particles whose part is switched off makes none (each look's free() asks this first), so a part
+-- that is off costs nothing, not just shows nothing
+function ns.PoolOff(list)
+    local p = list[1]
+    if type(p) ~= "table" then return false end
+    local tx = p.tex or p.body or p.back or p.core or p.glow
+    return tx and tx.off or false
 end
 
 -- ------------------------------------------------------------------ which classes this version of the game has
