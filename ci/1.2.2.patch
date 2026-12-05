@@ -251,7 +251,7 @@ diff --git a/Core.lua b/Core.lua
 +    if avg > budget then cost.over, cost.under = cost.over + 1, 0 else cost.over = 0 end
 +    if avg < budget * 0.35 then cost.under = cost.under + 1 end
      -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
-@@ -1240,8 +1339,47 @@
+@@ -1240,8 +1339,60 @@
 -        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points" or "drawn in full")
 +        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points, about 60 drawings a second" or "drawn in full")
 +end
@@ -262,16 +262,28 @@ diff --git a/Core.lua b/Core.lua
 +end
 +-- 1.2.2: /mca profile: for five seconds, where this addon's time goes: the whole frame, the look's drawing and its
 +-- trails. Measured only then (the look and the trails are timed by stand-ins that are taken away afterwards).
++-- A look can also mark its own parts with fx.lap("name"): each lap runs to the next one or to the end of the
++-- drawing. While nothing is measured fx.lap does nothing.
++local lapName, lapT
++local function lapOff() end
++local function lapOn(name)
++    local now = clockMs()
++    if lapName and prof then prof.parts[lapName] = (prof.parts[lapName] or 0) + now - lapT end
++    lapName, lapT = name, now
++end
++fx.lap = lapOff
++local function lapEnd() if lapName then lapOn(nil) end end
 +function ns.Profile(done)
 +    if not clockMs then return false end
 +    if prof then return true end
 +    local l = look
-+    local p = { all = 0, look = 0, trails = 0, frames = 0, draws = 0, time = 0 }
++    local p = { all = 0, look = 0, trails = 0, frames = 0, draws = 0, time = 0, parts = {} }
 +    local rawUpdate, rawTrail = l and l.Update, rawget(Trail, "Update")
 +    if rawUpdate then
 +        l.Update = function(...)
 +            local t0 = clockMs()
 +            rawUpdate(...)
++            lapEnd()
 +            p.look, p.draws = p.look + clockMs() - t0, p.draws + 1
 +        end
 +    end
@@ -286,12 +298,13 @@ diff --git a/Core.lua b/Core.lua
 +    function p.tick(ms, dt)
 +        p.all, p.frames, p.time = p.all + ms, p.frames + 1, p.time + dt
 +        if p.time < 5 then return end
-+        prof = nil
++        lapEnd()
++        prof, lapName, fx.lap = nil, nil, lapOff
 +        if rawUpdate then l.Update = rawUpdate end
 +        if rawTrail then Trail.Update = rawTrail end
 +        done(p)
 +    end
-+    prof = p
++    prof, lapName, fx.lap = p, nil, lapOn
 +    return true
  end
  -- 0.26: a cursor that lies still is drawn 30 times a second instead of every frame: nothing has to follow the mouse
@@ -302,7 +315,7 @@ diff --git a/Core.lua b/Core.lua
 +-- about 60 times a second (1.2.2; it was 100, which spared nothing below 100 frames a second).
 +local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 66
  local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
-@@ -1545,3 +1683,12 @@
+@@ -1545,3 +1696,19 @@
 +    elseif cmd == "profile" then
 +        local started = ns.Profile(function(p)
 +            local fps, all = p.frames / p.time, p.all / p.frames
@@ -310,9 +323,46 @@ diff --git a/Core.lua b/Core.lua
 +            local trails = (p.draws > 0) and p.trails / p.draws or 0
 +            say(string.format("profile: %.3f ms a frame (%.2f%% of the frame) at %.0f frames a second; the look drawn %.0f times a second, %.3f ms each (of it trails %.3f ms); everything else %.3f ms a frame",
 +                all, all * fps / 10, fps, p.draws / p.time, each, trails, (p.all - p.look) / p.frames))
++            local names = {}
++            for k in pairs(p.parts) do names[#names + 1] = k end
++            if #names > 0 and p.draws > 0 then
++                table.sort(names, function(a, b) return p.parts[a] > p.parts[b] end)
++                for i, k in ipairs(names) do names[i] = string.format("%s %.3f", k, p.parts[k] / p.draws) end
++                say("profile, the look's parts (ms a drawing): " .. table.concat(names, ", "))
++            end
 +        end)
 +        say(started and "profile: measuring for five seconds, move the mouse as you play ..." or "profile: this game version cannot measure it")
      elseif cmd == "status" then
 -        say("cost: " .. ns.CostReport())
 +        say("cost: " .. ns.CostReport() .. ns.CostShare())
          say("now: " .. ns.RestReport())
+diff --git a/Look_Paladin.lua b/Look_Paladin.lua
+--- a/Look_Paladin.lua
++++ b/Look_Paladin.lua
+@@ -120,3 +120,4 @@
+ function L.Update(fx, dt)
+     local S, I, t = fx.scale, fx.intensity, fx.t
++    fx.lap("dot/shadow/glow/shaft")              -- 1.2.2: /mca profile times these parts one by one
+ 
+@@ -141,1 +142,2 @@
++    fx.lap("star")
+     -- the star between the wings: a soft heart of light and a four-pointed glint over it. It breathes, twinkles
+@@ -156,1 +158,2 @@
++    fx.lap("wings")
+     -- the wings. `raise` turns a wing about its root: 0 is level, more is higher. At rest they beat slowly and wide;
+@@ -183,2 +186,3 @@
++    fx.lap("ribbon")
+     -- the ribbon of light on the path, and the sparks that leave it
+     trail:Update()
+@@ -194,2 +198,3 @@
+     end
++    fx.lap("new motes")
+     moteIn = moteIn - dt * (1 + 3 * ch)
+@@ -202,1 +207,2 @@
++    fx.lap("hammer/cross/flash")
+     -- the hammer: a click calls it down (L.Click)
+@@ -250,3 +256,4 @@
+ 
++    fx.lap("motes")
+     for _, m in ipairs(motes) do
+         if m.age < m.life then

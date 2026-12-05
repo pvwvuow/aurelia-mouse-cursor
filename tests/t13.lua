@@ -32,4 +32,10 @@ local prof
 for _, l in ipairs(PRINTED) do if l:find("profile: ") and l:find("ms each", 1, true) then prof = l end end
 assert(prof and prof:find("of the frame", 1, true), "profile reported: " .. tostring(prof))
 assert(NS.ActiveLook().Update == upd and rawget(NS.fx.Trail, "Update") == tupd, "profile leaves the look as it was")
+-- the Paladin marks its parts: the profile says what each of them costs
+NS.SetLook("paladin"); run(1, 0.05)
+SlashCmdList.AURELIACURSOR("profile"); run(6, 0.05)
+local parts
+for _, l in ipairs(PRINTED) do if l:find("look's parts", 1, true) then parts = l end end
+assert(parts and parts:find("motes", 1, true) and parts:find("ribbon", 1, true) and parts:find("wings", 1, true), "the Paladin's parts are timed: " .. tostring(parts))
 io.write("T13 ok\n")
