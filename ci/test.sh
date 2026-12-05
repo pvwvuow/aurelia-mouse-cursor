@@ -56,3 +56,28 @@ for t in tests/t[0-9]*.lua; do
   echo "ok $t"
 done
 echo "all tests passed"
+
+# A pull request also gets a zip to try in the game before anything is released. It is put on the branch
+# test-builds as MouseCursorAurelia-<version>-pr<number>.zip (a newer build of the same pull request replaces it).
+if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+  python3 ci/release.py --dry > /tmp/mca-build.out || { cat /tmp/mca-build.out; exit 1; }
+  zip=$(ls dist/*.zip | head -1)
+  pr=$(python3 -c "import json, os; print(json.load(open(os.environ['GITHUB_EVENT_PATH']))['number'])")
+  name="$(basename "$zip" .zip)-pr$pr.zip"
+  parent=""
+  if git fetch -q origin test-builds 2>/dev/null; then parent=$(git rev-parse FETCH_HEAD); fi
+  export GIT_INDEX_FILE=/tmp/mca-test-builds.index
+  rm -f "$GIT_INDEX_FILE"
+  if [ -n "$parent" ]; then git read-tree "$parent"; else git read-tree --empty; fi
+  blob=$(git hash-object -w "$zip")
+  git update-index --add --cacheinfo 100644 "$blob" "$name"
+  tree=$(git write-tree)
+  unset GIT_INDEX_FILE
+  if [ -n "$parent" ]; then
+    commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit-tree "$tree" -p "$parent" -m "Test build $name")
+  else
+    commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit-tree "$tree" -m "Test build $name")
+  fi
+  git push -q origin "$commit:refs/heads/test-builds"
+  echo "test build: https://github.com/$GITHUB_REPOSITORY/raw/test-builds/$name"
+fi
