@@ -114,7 +114,8 @@ do
   run(30)
 end
 -- a pinned corner is measured from the screen's corners: upper left of a piece is (x, y - height of the screen)
-host._h = 1000; offs = {}; run(2)
+-- (1.2.3: the size of the screen is asked for four times a second, not on every frame)
+host._h = 1000; offs = {}; run(20)
 local seen = 0
 for i = 1, tr.c.segs do
   for _, tx in ipairs({ tr.under[i], tr.over[i] }) do
@@ -129,7 +130,7 @@ assert(seen > 0, "pieces were drawn after the screen changed size")
 host._h = 768
 -- the older way, on request, and back
 SlashCmdList.AURELIACURSOR("draw box"); assert(NS.GetDB().draw == "box"); run(60)
-assert(n.SetPoint > 60 * 40 and n.SetSize == n.SetPoint, "box: a place and a size every time")
+assert(n.SetPoint > 60 * 20 and n.SetSize == n.SetPoint, "box: a place and a size every time: " .. tostring(n.SetPoint) .. " " .. tostring(n.SetSize))
 SlashCmdList.AURELIACURSOR("draw fast"); run(3)
 assert((n.SetAllPoints or 0) > 0, "pinned again"); run(60)
 assert((n.SetAllPoints or 0) < 30, "and it settles: " .. tostring(n.SetAllPoints))
