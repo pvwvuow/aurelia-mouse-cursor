@@ -15,7 +15,7 @@ end
 local total = 0
 for _, key in ipairs(NS.order) do
   local l = NS.looks[key]
-  assert(type(l.parts) == "table" and #l.parts >= 3 and #l.parts <= 6, key .. ": three to six parts")
+  assert(type(l.parts) == "table" and #l.parts >= 3 and #l.parts <= 7, key .. ": three to seven parts")
   NS.SetLook(key); run(30)
   local names, seen = {}, {}
   for _, tx in ipairs(l.textures) do if tx.part then seen[tx.part] = (seen[tx.part] or 0) + 1 end end
@@ -56,6 +56,8 @@ end
 local calls = 0
 local raw = __methods.SetVertexOffset
 __methods.SetVertexOffset = function(...) calls = calls + 1; return raw(...) end
+-- 1.2.0 keeps the game's method on each picture: hand them the counting one
+for _, l in pairs(NS.looks) do for _, tx in ipairs(l.textures or {}) do tx.rawCorner = nil end end
 NS.SetLook("paladin"); run(120); calls = 0; run(300); local full = calls
 NS.SetPart("paladin", "wing", false); NS.SetPart("paladin", "trail", false); NS.SetPart("paladin", "motes", false)
 run(120); calls = 0; run(300); local less = calls

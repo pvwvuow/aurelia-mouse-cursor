@@ -447,6 +447,14 @@ local function build()
     local title = Title(f, "Aurelia", 26, C.accent); title:SetPoint("LEFT", logo, "RIGHT", 10, 0)
     local sub = Text(f, "MOUSE CURSOR", 10, C.dim); sub:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 12, 5)
     local ver = Text(f, "v" .. ns.VERSION, 10, C.dim, "RIGHT"); ver:SetPoint("TOPRIGHT", -52, -27); ver:SetAlpha(0.8)
+    -- 1.2.0: the cursor on or off, at once, from the top of the window
+    local power = Switch(f, "Cursor on", 128, function() return db.enabled end, function(v) ns.SetEnabled(v) end,
+        "The whole addon on or off. Off: the game's own arrow is all you see. Also: right-click the minimap button, or bind a key (Key Bindings, AddOns).")
+    power:SetPoint("TOPRIGHT", -96, -22); power:SetFrameLevel(level + 10)
+    power.after = function() power.label:SetText(db.enabled and "Cursor on" or "Cursor off") end
+    local powerRefresh = power.Refresh
+    function power:Refresh(snap) powerRefresh(self, snap); self.label:SetText(db.enabled and "Cursor on" or "Cursor off") end
+    f.power = power
     local close = IconButton(f, "close", 13, 32, function() f:Hide() end)
     close:SetPoint("TOPRIGHT", -12, -14); close:SetFrameLevel(level + 10)
     Tip(close, "Close", "You can also press Esc.")
@@ -596,7 +604,7 @@ local function build()
         self.line:ClearAllPoints(); self.line:SetPoint("TOPLEFT", 0, several and -72 or -47)
         local say
         if not key then say = "Your class has no cursor of its own yet. Pick one from the ring."
-        elseif not db.enabled then say = "The cursor is switched off: turn on Show the cursor under Options."
+        elseif not db.enabled then say = "The cursor is switched off: turn it on with the switch at the top."
         elseif chosen() == "auto" then say = "Automatic: every character gets the cursor of its own class."
         else say = "Kept for every character. The star in the middle goes back to Automatic." end
         self.line:SetText(say)
@@ -608,6 +616,8 @@ local function build()
     -- ---- right: two pages. "This cursor": its parts, its size and brightness. "Options": everything else.
     local pages, tabs = {}, {}
     f.checks, f.switches = {}, {}
+    f.switches[1], parts[#parts + 1] = f.power, f.power
+    f.checks.enabled = f.power                   -- the on/off switch is the one at the top now
     local function showPage(i)
         f.page = i
         for j, pg in ipairs(pages) do
@@ -642,11 +652,11 @@ local function build()
     -- page 1: the parts of the cursor that is on the mouse. Each can be switched off; that is kept for that cursor.
     local pieces = { rows = {} }
     pieces.cap = Text(pages[1], "", 11, C.dim); pieces.cap:SetPoint("TOPLEFT", RX, -226); pieces.cap:SetWidth(RW); pieces.cap:SetWordWrap(false)
-    for i = 1, 6 do
+    for i = 1, 7 do                              -- 1.2.0: seven (the Paladin's shaft of light)
         local row
         row = Switch(pages[1], " ", RW, function() return row.part ~= nil and ns.PartOn(pieces.key, row.part) end,
             function(v) if row.part and pieces.key then ns.SetPart(pieces.key, row.part, v) end end)
-        row:SetPoint("TOPLEFT", RX, -(246 + (i - 1) * 29))
+        row:SetPoint("TOPLEFT", RX, -(246 + (i - 1) * 28))
         pieces.rows[i] = row
         f.switches[#f.switches + 1] = row
     end
@@ -674,11 +684,11 @@ local function build()
     f.pieces = pieces
     f.size = Slider(pages[1], "Size", RW, 0.5, 2, 0.05, function() return db.scale end, function(v) db.scale = v end,
         function(v) return string.format("%d%%", floor(v * 100 + 0.5)) end)
-    f.size:SetPoint("TOPLEFT", RX, -432)
+    f.size:SetPoint("TOPLEFT", RX, -446)
     parts[#parts + 1] = f.size
     f.strength = Slider(pages[1], "Brightness", RW, 0.1, 1, 0.05, function() return db.intensity end, function(v) db.intensity = v end,
         function(v) return string.format("%d%%", floor(v * 100 + 0.5)) end)
-    f.strength:SetPoint("TOPLEFT", RX, -488)
+    f.strength:SetPoint("TOPLEFT", RX, -498)
     parts[#parts + 1] = f.strength
 
     -- page 2: the options
@@ -696,8 +706,7 @@ local function build()
     local function flag(name, label, tip, after)
         return switch(name, label, function() return db[name] end, function(v) db[name] = v and true or false end, tip, after)
     end
-    flag("enabled", "Show the cursor", "Turn it off to switch the whole addon off: the game's own arrow is all you see.",
-        function() now:Refresh(); if ns.MinimapUpdate then ns.MinimapUpdate() end end)
+    flag("light", "Light on the CPU", "Fewer trail points, and the cursor is drawn about 60 times a second on the move (22 at rest) instead of every frame. For a slow computer or a very high frame rate.")
     flag("hideArrow", "Hide the game's own arrow", "Only the drawn cursor is left. Turn it off and the game's arrow lies on top of the cursor.")
     y = y - 3
     local fix = Link(pages[2], "Arrow still there, or a black square?", RW - 14, function() ns.ArrowTest(true) end)
@@ -714,8 +723,19 @@ local function build()
     switch("minimap", "Button at the minimap", function() return not db.minimapHide end,
         function(v) db.minimapHide = not v; if ns.MinimapUpdate then ns.MinimapUpdate() end end,
         "The small round button at the edge of the minimap. Without it, /mca opens this window.")
-    local saved = Text(pages[2], "Everything here is kept as it is: for every character, after the game is closed, and when the addon is updated.", 10, C.dim)
+    local saved = Text(pages[2], "", 10, C.dim)
     saved:SetPoint("TOPLEFT", RX, -(y + 10)); saved:SetWidth(RW); saved:SetJustifyV("TOP")
+    -- 1.2.0: what the cursor costs right now, measured by the game itself
+    function saved:Refresh()
+        local ms, fps = ns.CostNow and ns.CostNow()
+        local cost
+        if not db.enabled then cost = "Switched off: it costs next to nothing."
+        elseif ms and fps and fps > 0 then cost = string.format("Cost now: %.2f ms a frame at %d fps.", ms, floor(fps + 0.5))
+        else cost = "Cost now: measuring..." end
+        self:SetText("Kept for every character, and through updates. " .. cost)
+    end
+    parts[#parts + 1] = saved
+    f.saved = saved
     showPage(1)
 
     -- ---- the foot
@@ -781,6 +801,7 @@ local function build()
         if tick < 0.25 then return end
         tick = 0
         now:Refresh()                             -- the class or its talents changed, a command was typed
+        if f.saved then f.saved:Refresh() end
         local l = ns.ActiveLook()
         if (l and l.key) ~= pieces.key then pieces:Refresh(true) end
     end)

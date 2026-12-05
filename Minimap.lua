@@ -71,7 +71,7 @@ local function build()
     b:SetScript("OnClick", function(self, btn)
         if btn == "RightButton" then
             local db = ns.GetDB()
-            db.enabled = not db.enabled
+            if ns.SetEnabled then ns.SetEnabled(not db.enabled) else db.enabled = not db.enabled end
             print("|cffffcc59Mouse Cursor: Aurelia|r the cursor is " .. (db.enabled and "on" or "off") .. ".")
             ns.MinimapUpdate()
             if ns.RefreshPanel then ns.RefreshPanel() end

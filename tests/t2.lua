@@ -103,11 +103,11 @@ local function row(label) for _, r in ipairs(win.pieces.rows) do if r:IsShown() 
 local function nrows() local n = 0; for _, r in ipairs(win.pieces.rows) do if r:IsShown() then n = n + 1 end end; return n end
 for _, k in ipairs(NS.order) do
   local l = NS.looks[k]
-  assert(type(l.parts) == "table" and #l.parts >= 1 and #l.parts <= 6, k .. " has parts the window can show")
+  assert(type(l.parts) == "table" and #l.parts >= 1 and #l.parts <= 7, k .. " has parts the window can show")
 end
 assert(nrows() == #NS.looks.hunter.parts and win.pieces.cap._text:find("Switch off"))
 tile(win, "Paladin"):Click()
-assert(nrows() == 6 and row("Wing of light").on and row("Hammer on a click").on)
+assert(nrows() == 7 and row("Shaft of light from above").on and row("Wing of light").on and row("Hammer on a click").on)
 row("Wing of light"):Click()
 assert(DB.off.paladin.wing == true and not NS.PartOn("paladin", "wing") and not row("Wing of light").on and NS.PartOn("paladin", "hammer"))
 row("Hammer on a click"):Click(); assert(DB.off.paladin.hammer == true)

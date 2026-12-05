@@ -25,7 +25,7 @@ import zipfile
 ADDON = "MouseCursorAurelia"
 TITLE = "Mouse Cursor: Aurelia"
 API = "https://wow.curseforge.com/api"
-EXTRA = ["README.md", "CHANGELOG.md", "LICENSE"]
+EXTRA = ["Bindings.xml", "README.md", "CHANGELOG.md", "LICENSE"]
 MEDIA_ZIP = "Textures.zip"
 MEDIA_DIR = "Textures/"
 DRY = "--dry" in sys.argv

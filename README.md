@@ -25,6 +25,7 @@
 - **Easy to find.** Shake the mouse quickly and the cursor swells for a moment with a ring around it. While you turn the camera, a small star marks where the cursor will come back.
 - **Right on the mouse.** On the move it is drawn ahead by the frame it would otherwise trail behind, and exactly on the mouse when it stops.
 - **Light.** At rest a cursor is drawn about 30 times a second, low frame rates get a sparing mode, parts that are switched off cost nothing, and while the cursor is off (or waiting for combat) the addon looks at the mouse five times a second instead of every frame.
+- **On and off at once.** A switch at the top of the settings window, a key you can bind, or a right-click on the minimap button. "Light on the CPU" in Options draws it about 60 times a second instead of every frame, and the bottom of Options shows what it costs right now.
 - **Kept.** Every setting survives closing the game and updating the addon. A damaged settings file mends itself instead of resetting everything.
 - **One download for every client** (see [Game versions](#game-versions)).
 
@@ -56,7 +57,7 @@
 
 ## The settings window
 
-Type `/mca`, or click the button at the minimap (right-click it to turn the cursor on or off).
+Type `/mca`, or click the button at the minimap (right-click it to turn the cursor on or off). Key Bindings, AddOns has a key for the cursor on or off and one for this window.
 
 The ring shows the classes your game version has; the others stand in a row under it. **A click on a class puts its cursor on your mouse**, and nothing is shown until you click.
 
@@ -65,7 +66,8 @@ The ring shows the classes your game version has; the others stand in a row unde
 On the right of the window: the cursor's name, a button for each spec (Mage, Death Knight), and two pages.
 
 - **This cursor:** one switch for each part of the cursor, plus size and brightness for that cursor.
-- **Options:** the addon on or off, hide the game's own arrow, show clicks, keep up with the mouse, shake to find, only in combat, hide while you turn the camera, mark where it comes back, the minimap button.
+- **At the top:** the cursor on or off.
+- **Options:** light on the CPU, hide the game's own arrow, show clicks, keep up with the mouse, shake to find, only in combat, hide while you turn the camera, mark where it comes back, the minimap button.
 
 ![Parts and options](docs/settings-parts.png)
 
@@ -107,6 +109,7 @@ Developed and played on WoW Forever. The other clients use the same code and the
 | `/mca shake on` / `off` / `test` | shake to find (test shows it once) |
 | `/mca mark on` / `off` | the star where the cursor comes back after a camera turn |
 | `/mca lead on` / `off` | draw the cursor ahead by the frame it trails behind |
+| `/mca light on` / `off` | light on the CPU: about 60 drawings a second instead of every frame |
 | `/mca center` | bring the settings window back to the middle of the screen |
 | `/mca reset` | back to the defaults |
 | `/mca status` | what the addon is doing now |

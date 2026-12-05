@@ -7,7 +7,7 @@ local ADDON, ns = ...
 local sqrt, min, max, floor, abs = math.sqrt, math.min, math.max, math.floor, math.abs
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 ns.TEX = TEX
-ns.VERSION = "1.1.0"
+ns.VERSION = "1.2.0"
 ns.afterLogin = {}
 local HIST = 128                         -- remembered cursor positions
 
@@ -25,7 +25,7 @@ function ns.AddLook(look, class, spec)
 end
 
 local DB
-local DEFAULTS = { enabled = true, scale = 1, intensity = 1, combatOnly = false, hideInMouselook = true, hideArrow = true, look = "auto", clicks = true, lead = true, markReturn = true, shakeFind = true, arrowLayer = "motion", arrowPic = "tga", special = false, draw = "fast", minimapHide = false, minimapAngle = 180 }
+local DEFAULTS = { enabled = true, scale = 1, intensity = 1, combatOnly = false, hideInMouselook = true, hideArrow = true, look = "auto", clicks = true, lead = true, markReturn = true, shakeFind = true, light = false, arrowLayer = "motion", arrowPic = "tga", special = false, draw = "fast", minimapHide = false, minimapAngle = 180 }
 
 local host = CreateFrame("Frame", "AureliaCursorFrame", UIParent)
 host:SetAllPoints(UIParent); host:EnableMouse(false)
@@ -53,7 +53,11 @@ local function hideOnce(tx) if tx.on then tx.on = false; tx.rawHide(tx) end end
 local function colorOnce(tx, r, g, b, a)
     if tx.off then return end
     a = a or 1
-    if abs(r - tx.cr) + abs(g - tx.cg) + abs(b - tx.cb) + abs(a - tx.ca) < 0.002 then return end
+    local d = r - tx.cr; if d < 0 then d = -d end
+    local e = g - tx.cg; if e < 0 then e = -e end; d = d + e
+    e = b - tx.cb; if e < 0 then e = -e end; d = d + e
+    e = a - tx.ca; if e < 0 then e = -e end
+    if d + e < 0.002 then return end
     tx.cr, tx.cg, tx.cb, tx.ca = r, g, b, a
     tx.rawColor(tx, r, g, b, a)
 end
@@ -68,6 +72,7 @@ function fx.new(layer, sub, file, blend)
     -- 0.19: a colour that has not changed (to 1/500) is not sent to the game again either
     tx.rawColor, tx.cr, tx.cg, tx.cb, tx.ca = tx.SetVertexColor, -1, -1, -1, -1
     tx.SetVertexColor = colorOnce
+    tx.rawCorner = tx.SetVertexOffset            -- 1.2.0: looked up once, not on every corner of every frame
     -- without this the game snaps every texture to whole pixels and slow motion looks jittery
     if tx.SetSnapToPixelGrid then tx:SetSnapToPixelGrid(false) end
     if tx.SetTexelSnappingBias then tx:SetTexelSnappingBias(0) end
@@ -92,17 +97,28 @@ function fx.quad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
             tx:SetAllPoints(host)
         end
         -- 0.19: a corner that has not moved (to 1/40 of a unit) is not sent again
-        local W, H, q = fx.W, fx.H, rawget(tx, "crq")
-        if not q then q = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 }; rawset(tx, "crq", q) end
+        -- 1.2.0: the same test without a function call for every number, and the game's method looked up once
+        local W, H, q = fx.W, fx.H, tx.crq
+        if not q then q = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 }; tx.crq = q end
         if tx.qW ~= W or tx.qH ~= H then tx.qW, tx.qH = W, H; for i = 1, 8 do q[i] = 1e9 end end      -- the screen changed size
-        if abs(ulx - q[1]) + abs(uly - q[2]) > 0.025 then q[1], q[2] = ulx, uly; tx:SetVertexOffset(1, ulx, uly - H) end
-        if abs(llx - q[3]) + abs(lly - q[4]) > 0.025 then q[3], q[4] = llx, lly; tx:SetVertexOffset(2, llx, lly) end
-        if abs(urx - q[5]) + abs(ury - q[6]) > 0.025 then q[5], q[6] = urx, ury; tx:SetVertexOffset(3, urx - W, ury - H) end
-        if abs(lrx - q[7]) + abs(lry - q[8]) > 0.025 then q[7], q[8] = lrx, lry; tx:SetVertexOffset(4, lrx - W, lry) end
+        local set = tx.rawCorner
+        if not set then set = tx.SetVertexOffset; tx.rawCorner = set end    -- a picture not made by fx.new
+        local dx, dy = ulx - q[1], uly - q[2]
+        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+        if dx + dy > 0.025 then q[1], q[2] = ulx, uly; set(tx, 1, ulx, uly - H) end
+        dx, dy = llx - q[3], lly - q[4]
+        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+        if dx + dy > 0.025 then q[3], q[4] = llx, lly; set(tx, 2, llx, lly) end
+        dx, dy = urx - q[5], ury - q[6]
+        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+        if dx + dy > 0.025 then q[5], q[6] = urx, ury; set(tx, 3, urx - W, ury - H) end
+        dx, dy = lrx - q[7], lry - q[8]
+        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+        if dx + dy > 0.025 then q[7], q[8] = lrx, lry; set(tx, 4, lrx - W, lry) end
         return
     end
     tx.pinned = false
-    rawset(tx, "crq", nil)
+    tx.crq = nil
     local x0, x1 = min(ulx, llx, urx, lrx), max(ulx, llx, urx, lrx)
     local y0, y1 = min(uly, lly, ury, lry), max(uly, lly, ury, lry)
     tx:ClearAllPoints()
@@ -1296,7 +1312,7 @@ function ns.Trying() return trying end
 -- Every option back to how a new player finds it. What was found out about this game version (how its arrow can be
 -- hidden) is kept: that is not the player's choice.
 function ns.ResetAll()
-    for _, k in ipairs({ "enabled", "scale", "intensity", "combatOnly", "hideInMouselook", "hideArrow", "clicks", "look", "minimapHide", "lead", "markReturn", "shakeFind" }) do DB[k] = DEFAULTS[k] end
+    for _, k in ipairs({ "enabled", "scale", "intensity", "combatOnly", "hideInMouselook", "hideArrow", "clicks", "look", "minimapHide", "lead", "markReturn", "shakeFind", "light" }) do DB[k] = DEFAULTS[k] end
     DB.looks, DB.mage, DB.dk = {}, nil, nil
     DB.off, DB.variant = {}, {}                  -- every part of every cursor is back
     for _, l in pairs(ns.looks) do ns.ApplyParts(l) end
@@ -1400,8 +1416,9 @@ local function costAdd(ms, dt)
     -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
     if cost.fps < SLOW_FPS then cost.slow, cost.under = cost.slow + 1, 0 else cost.slow = 0 end
     if not fx.lean and (cost.over >= 2 or cost.slow >= 2) then fx.lean = true end
-    if fx.lean and cost.under >= 10 then fx.lean, cost.under = false, 0 end
+    if fx.lean and cost.under >= 10 and not DB.light then fx.lean, cost.under = false, 0 end
 end
+function ns.CostNow() return cost.avg, cost.fps end
 function ns.CostReport()
     if not clockMs then return "this game version cannot measure it" end
     if not cost.avg then return "measuring ..." end
@@ -1413,7 +1430,10 @@ end
 -- once, and it stays awake until what they started has played out. In sparing mode a cursor on the move is drawn
 -- at most 100 times a second (that matters above 100 frames a second only).
 local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 100
+local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
 local awake, owed, lastX, lastY = AWAKE, 0, -1, -1
+local since = 0                                 -- seconds since the look was last drawn
+local skipped, frameDt = 0, 1 / 60                -- frames not drawn since; the usual length of a frame
 function ns.RestReport() return (awake <= 0) and "resting: drawn 30 times a second" or "awake: drawn every frame" end
 local raiseIn = 0
 
@@ -1541,13 +1561,24 @@ local function frame(_, dt)
     if cx ~= lastX or cy ~= lastY or fade < 1 or fx.charge > 0 or buttonsBusy() or ns.windowOpen or shake.t >= 0 then awake = AWAKE
     else awake = awake - dt end
     lastX, lastY = cx, cy
-    local step = (awake <= 0) and REST_STEP or (fx.lean and LEAN_STEP) or 0
+    -- 1.2.0 "Light on the CPU": fewer trail points always, about 60 drawings a second on the move, 22 at rest
+    if DB.light then fx.lean = true end
+    local step
+    if awake <= 0 then step = DB.light and LIGHT_REST or REST_STEP
+    else step = (DB.light and LIGHT_STEP) or (fx.lean and LEAN_STEP) or 0 end
+    -- 1.2.0: drawn every k-th frame, k from the frame rate, so the rhythm is even (every 2nd frame, never 2, 2, 3...);
+    -- the look is told the whole time since it was last drawn
+    since = since + dt
+    local d = (dt < 0.1) and dt or 0.1
+    if d > frameDt then frameDt = d else frameDt = frameDt + (d - frameDt) * 0.1 end    -- slower at once, faster slowly
     if step > 0 then
-        owed = owed + dt
-        if owed < step then return end
-        dt = (owed > 0.05) and 0.05 or owed
+        local k = math.ceil(step / frameDt - 0.25)
+        skipped = skipped + 1
+        if skipped < k then return end
     end
-    owed = 0
+    skipped = 0
+    dt = (since > 0.05) and 0.05 or since
+    since = 0
 
     fx.t = fx.t + dt
     local k = min(1, dt * 18)
@@ -1685,10 +1716,34 @@ function ns.RetireOld()
     return true
 end
 SLASH_AURELIACURSOR1, SLASH_AURELIACURSOR2, SLASH_AURELIACURSOR3 = "/mca", "/mousecursor", "/aureliacursor"
+-- 1.2.0: one way to switch the cursor on or off, for the switch at the top of the window, the minimap button, the
+-- key the player can bind (Key Bindings > AddOns) and /mca on|off: all of them keep the others up to date.
+function ns.SetEnabled(on)
+    if not DB then return end
+    DB.enabled = on and true or false
+    ns.Wake()
+    if ns.MinimapUpdate then ns.MinimapUpdate() end
+    if ns.RefreshPanel then ns.RefreshPanel() end
+end
+BINDING_HEADER_AURELIACURSOR = "Mouse Cursor: Aurelia"
+BINDING_NAME_AURELIACURSOR_TOGGLE = "Cursor on / off"
+BINDING_NAME_AURELIACURSOR_SETTINGS = "Open the settings"
+function AureliaCursor_Binding(what)
+    if not DB then return end
+    if what == "TOGGLE" then
+        ns.SetEnabled(not DB.enabled)
+        print("|cffffcc59Mouse Cursor: Aurelia|r the cursor is " .. (DB.enabled and "on" or "off") .. ".")
+    elseif what == "SETTINGS" and ns.TogglePanel then
+        ns.TogglePanel()
+    end
+end
 SlashCmdList.AURELIACURSOR = function(msg)
     local cmd, arg = (msg or ""):lower():match("^(%S*)%s*(.-)$")
-    if cmd == "on" then DB.enabled = true; say("on"); if ns.MinimapUpdate then ns.MinimapUpdate() end
-    elseif cmd == "off" then DB.enabled = false; say("off"); if ns.MinimapUpdate then ns.MinimapUpdate() end
+    if cmd == "on" then ns.SetEnabled(true); say("on")
+    elseif cmd == "off" then ns.SetEnabled(false); say("off")
+    elseif cmd == "light" and (arg == "on" or arg == "off") then
+        DB.light = (arg == "on"); say("light on the CPU: " .. arg)
+        if ns.RefreshPanel then ns.RefreshPanel() end
     elseif cmd == "combat" then DB.combatOnly = not DB.combatOnly; say("only in combat: " .. tostring(DB.combatOnly))
     elseif cmd == "scale" and tonumber(arg) then DB.scale = max(0.5, min(tonumber(arg), 2)); say("scale " .. DB.scale)
     elseif cmd == "intensity" and tonumber(arg) then DB.intensity = max(0.1, min(tonumber(arg), 1)); say("intensity " .. DB.intensity)
@@ -1782,7 +1837,7 @@ SlashCmdList.AURELIACURSOR = function(msg)
     elseif cmd == "" or cmd == "config" or cmd == "options" or cmd == "settings" then
         if ns.TogglePanel then ns.TogglePanel() else say("the settings window is not available") end
     else
-        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
+        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | light on|off | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
         say("/mca (opens the settings window) | reset | center | status | live on|off | model list | model <number> [size] | model reset")
     end
 end

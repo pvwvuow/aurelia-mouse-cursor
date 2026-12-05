@@ -214,8 +214,9 @@ function L.Update(fx, dt)
         beam:SetVertexColor(0.55, 0.7, 1, 0.55 * al); beam:Show()
         fx.rect(beamHot, sx, sy + h * 0.45, (12 + 6 * beamP) * S, h, 0, 1)
         beamHot:SetVertexColor(0.85, 0.92, 1, al); beamHot:Show()
-        -- sparks of moonlight falling down the beam
-        for j = 1, 5 do
+        -- sparks of moonlight falling down the beam. 1.2.0: they belong to Moonfire; drawn with the wind's strokes
+        -- they were left falling like rain when Moonfire was switched off
+        for j = 1, beam.off and 0 or 5 do
             local f = ((beamT * 2.2 + j / 5) % 1)
             local yy = sy + h * (0.9 - 0.9 * f)
             local xx = sx + 6 * S * sin(j * 2.1 + beamT * 9)

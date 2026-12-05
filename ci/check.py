@@ -17,7 +17,7 @@ def err(msg):
 toc = open(ADDON + ".toc", encoding="utf-8").read()
 meta = {k.strip(): v.strip() for k, v in re.findall(r"^##\s*([^:]+):\s*(.*)$", toc, re.M)}
 files = [l.strip().replace("\\", "/") for l in toc.splitlines() if l.strip() and not l.startswith("#")]
-for f in files + ["README.md", "CHANGELOG.md", "LICENSE", "Textures.zip"]:
+for f in files + ["Bindings.xml", "README.md", "CHANGELOG.md", "LICENSE", "Textures.zip"]:
     if not os.path.isfile(f):
         err("missing file: " + f)
 for f in sorted(glob.glob("*.lua")):

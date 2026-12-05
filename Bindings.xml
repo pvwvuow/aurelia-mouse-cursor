@@ -1,0 +1,8 @@
+<Bindings>
+  <Binding name="AURELIACURSOR_TOGGLE" header="AURELIACURSOR">
+    AureliaCursor_Binding("TOGGLE")
+  </Binding>
+  <Binding name="AURELIACURSOR_SETTINGS">
+    AureliaCursor_Binding("SETTINGS")
+  </Binding>
+</Bindings>

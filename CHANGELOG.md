@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+On and off at once, and lighter on the CPU.
+
+- **A switch at the top of the settings window** turns the cursor on or off at once. The same in three other ways: a key (Key Bindings, AddOns, "Mouse Cursor: Aurelia"), right-click on the minimap button, `/mca on|off`. They all keep each other up to date.
+- **Lighter:** the code that places the pictures does the same work with about a third less time (measured on 8 cursors on the move at 144 frames a second: 27 ms of Lua a second before, 17 now). What you see is the same.
+- **Light on the CPU** (Options, or `/mca light on|off`): fewer trail points, and the cursor is drawn about 60 times a second on the move and 22 at rest instead of every frame. Against 1.1.0 that is about a third of the Lua time and half the calls to the game. For a slow computer or a very high frame rate.
+- **What it costs now**, measured by the game itself, at the bottom of Options.
+- A cursor drawn less often than the screen now keeps an even rhythm (every 2nd frame, not 2, 2, 3...).
+- "Show the cursor" left Options: the switch at the top does that.
+- **Paladin:** the shaft of light above the cursor can be switched off (This cursor, "Shaft of light from above").
+- **Druid:** with "Moonfire on a click" off, a click no longer leaves its sparks falling like rain.
+
 ## 1.1.0
 
 What the other cursor addons do well, and a lighter cursor while it is off.

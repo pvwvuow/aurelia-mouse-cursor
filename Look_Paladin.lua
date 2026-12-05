@@ -25,7 +25,7 @@ local MAX_MOTE = 40
 local L = { key = "paladin", name = "Paladin", liveAware = true }
 ns.AddLook(L, "PALADIN", "default")      -- one look for the whole class
 -- what the player can switch off, one by one (the settings window lists them)
-L.parts = { { "wing", "Wing of light" }, { "star", "Star of light" }, { "trail", "Ribbon of light" }, { "motes", "Rising motes" }, { "hammer", "Hammer on a click" }, { "cross", "Flash and cross on a click" } }
+L.parts = { { "wing", "Wing of light" }, { "star", "Star of light" }, { "trail", "Ribbon of light" }, { "motes", "Rising motes" }, { "hammer", "Hammer on a click" }, { "cross", "Flash and cross on a click" }, { "shaft", "Shaft of light from above" } }
 
 local shadow, glow, beam, core, star, starHot, flashTex, hammer, dot, trail, crossH, crossV
 local wings, motes = {}, {}
@@ -38,6 +38,7 @@ local function rnd(a, b) return a + (b - a) * random() end
 function L.Init(fx)
     shadow = fx.new("BACKGROUND", -8, "soft", "BLEND")
     glow   = fx.new("BACKGROUND", -7, "soft", "ADD")
+    fx.part("shaft")                     -- 1.2.0: the shaft can be switched off too
     beam   = fx.new("BACKGROUND", -6, "soft", "ADD")
     fx.part("trail")
     trail  = fx.newTrail({ tex = "holy_trail", blend = "ADD", layer = "BACKGROUND", sub = -4, time = 0.30, long = 130, width = 26, tile = 120,
