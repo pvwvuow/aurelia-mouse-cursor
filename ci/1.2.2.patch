@@ -174,17 +174,19 @@ diff --git a/Core.lua b/Core.lua
      if not CAN_BEND then ux, uy = 0, 1 end       -- this client cannot turn pictures: draw it upright
 +    if FAST and ux == 0 and uy == 1 and w > 0.01 and h > 0.01 and not tx.qpin then return upright(tx, x, y, w, h) end
      local rx, ry = uy * w * 0.5, -ux * w * 0.5
-@@ -217,3 +314,8 @@
+@@ -217,3 +314,10 @@
  local STATES, EDGE = 4, 0.5 / 256
 -local function ramp(v, a, b) return min(1, max(0, (v - a) / (b - a))) end
 +-- 1.2.2: the same as min(1, max(0, ...)) (a number that is no number gives 0, as before), without two calls a time
++-- 1.2.2: /mca test ribbon sets these for this session only (rate, noglow, points), to try a lighter trail by eye
++fx.rt = {}
 +local function ramp(v, a, b)
 +    local r = (v - a) / (b - a)
 +    if not (r > 0) then return 0 elseif r > 1 then return 1 end
 +    return r
 +end
  
-@@ -240,3 +342,9 @@
+@@ -240,3 +344,9 @@
          if not GRAD and tx.SetGradientAlpha and pcall(tx.SetGradientAlpha, tx, "VERTICAL", 1, 1, 1, 1, 1, 1, 1, 1) then GRAD = 2 end
      end
 +    if GRAD then                         -- 1.2.2: the same shading as last time is not sent again
@@ -194,7 +196,7 @@ diff --git a/Core.lua b/Core.lua
 +        tx.qga, tx.qgb, tx.qgr, tx.qgg, tx.qgl = aa, ab, r, g, b
 +    end
      if GRAD == 1 then                    -- the younger end of a piece is its upper edge
-@@ -262,2 +370,10 @@
+@@ -262,2 +372,10 @@
 +-- 1.2.2: the stretch of the picture that lies on a piece is not sent again while it stays the same (to 1/10000)
 +local function coords(tx, u0, u1, v0, v1)
 +    local d = v0 - (tx.qv0 or -9); if d < 0 then d = -d end
@@ -205,7 +207,7 @@ diff --git a/Core.lua b/Core.lua
 +end
  function fx.gradients() return GRAD end
  function fx.newTrail(c)
-@@ -272,5 +388,7 @@
+@@ -272,5 +390,7 @@
      for i = 1, c.segs do
 -        if c.glow then tr.glow[i] = fx.new(layer, sub - 1, "streak", "ADD") end
 +        -- 1.2.2: a trail's pieces change their form every time they are drawn: they are always pinned (see fx.quad)
@@ -214,18 +216,19 @@ diff --git a/Core.lua b/Core.lua
          tr.over[i] = fx.new(layer, sub + 1, c.tex, c.blend)
 +        tr.under[i].qpin, tr.over[i].qpin = true, true
      end
-@@ -330,3 +448,3 @@
+@@ -330,3 +450,3 @@
              local u0, u1 = (k - 1) / STATES + EDGE, k / STATES - EDGE
 -            under:SetTexCoord(u0, v0, u0, v1, u1, v0, u1, v1)
 +            coords(under, u0, u1, v0, v1)
              fx.quad(under, alx, aly, blx, bly, arx, ary, brx, bry)
-@@ -340,3 +458,3 @@
+@@ -340,3 +460,3 @@
              local u0, u1 = k / STATES + EDGE, (k + 1) / STATES - EDGE
 -            over:SetTexCoord(u0, v0, u0, v1, u1, v0, u1, v1)
 +            coords(over, u0, u1, v0, v1)
              fx.quad(over, alx, aly, blx, bly, arx, ary, brx, bry)
-@@ -375,9 +493,12 @@
+@@ -375,9 +495,13 @@
      if i % 2 == 0 or D[a] - D[b] < 0.05 then glow:Hide(); return end
++    if fx.rt.noglow then glow:Hide(); return end
      local g, all, A, X, Y, NX, NY, HW = c.glow, self.all, self.age, self.x, self.y, self.nx, self.ny, self.hw
 +    local F = self.fold
 +    local ga = g[4] * (1 - min(1, A[a] / c.time)) ^ 1.5 * all * (F[a] or 1)
@@ -239,9 +242,10 @@ diff --git a/Core.lua b/Core.lua
 -    shade(glow, g[1], g[2], g[3], g[4] * (1 - min(1, A[a] / c.time)) ^ 1.5 * all * (F[a] or 1), g[4] * (1 - min(1, A[b] / c.time)) ^ 1.5 * all * (F[b] or 1))
 +    shade(glow, g[1], g[2], g[3], ga, gb)
      glow:Show()
-@@ -395,4 +516,10 @@
+@@ -395,4 +519,11 @@
      local every = fx.lean and 1 / 30 or TRAIL_EVERY
 -    if self.shown > 0 and self.built and t >= self.built and t - self.built < every - 0.0005 then return self:Head() end
++    if fx.rt.rate then every = 1 / fx.rt.rate end
 +    fx.lap("ribbon: head")                       -- 1.2.2: /mca profile times the parts of a trail too
 +    if self.shown > 0 and self.built and t >= self.built and t - self.built < every - 0.0005 then
 +        local r1, r2 = self:Head()
@@ -251,13 +255,13 @@ diff --git a/Core.lua b/Core.lua
      self.built = t
 +    fx.lap("ribbon: shape")
  
-@@ -440,3 +567,4 @@
+@@ -440,3 +571,4 @@
      local step = span / (take - 1)
 -    if self.sparse and full then step = step * 2 end
 +    local sparse = self.sparse                    -- 1.2.2: 2 or 4: every 2nd or 4th point of the full set
 +    if full and type(sparse) == "number" and sparse > 1 then step = step * sparse end
      local m = 0
-@@ -530,13 +658,23 @@
+@@ -530,13 +662,24 @@
      for i = 0, m do HW[i] = self:Width(i, half, head) end
 +    fx.lap("ribbon: pieces")
      for i = 1, m do self:Piece(i) end
@@ -274,6 +278,7 @@ diff --git a/Core.lua b/Core.lua
 +        if r < (was >= 2 and 0.66 or 0.6) then f = 2 end
 +        if r < (was >= 4 and 0.33 or 0.3) then f = 4 end
 +    end
++    if fx.rt.points then f = fx.rt.points end
 +    self.sparse = f > 1 and f or false
      for i = m + 1, self.shown do
          self.under[i]:Hide(); self.over[i]:Hide()
@@ -282,7 +287,7 @@ diff --git a/Core.lua b/Core.lua
      self.shown = m
 +    fx.lap("rest of the look")
  end
-@@ -545,20 +683,25 @@
+@@ -545,20 +688,25 @@
 +-- 1.2.2: the work is one function made once, not a new one every frame (each of those was left to the garbage collector)
 +local liveAlpha = 0
 +local function liveBody()
@@ -324,7 +329,7 @@ diff --git a/Core.lua b/Core.lua
 +    local good, err = pcall(liveBody)
      if not good then liveOff(err); fx.live = false; ns.liveChanged = true end
  end
-@@ -1215,14 +1358,22 @@
+@@ -1215,14 +1363,22 @@
 -local BUDGET = 0.5                               -- milliseconds a frame
 +-- 1.2.2: the budget is a share of the frame, not a fixed time. 0.5 ms a frame was 7% of a frame at 144 frames a
 +-- second and 12% at 240, and up to that the addon took it.
@@ -351,7 +356,7 @@ diff --git a/Core.lua b/Core.lua
 +    if avg > budget then cost.over, cost.under = cost.over + 1, 0 else cost.over = 0 end
 +    if avg < budget * 0.35 then cost.under = cost.under + 1 end
      -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
-@@ -1240,8 +1391,60 @@
+@@ -1240,8 +1396,60 @@
 -        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points" or "drawn in full")
 +        fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points, about 60 drawings a second" or "drawn in full")
 +end
@@ -415,7 +420,16 @@ diff --git a/Core.lua b/Core.lua
 +-- about 60 times a second (1.2.2; it was 100, which spared nothing below 100 frames a second).
 +local AWAKE, REST_STEP, LEAN_STEP = 1.2, 1 / 31, 1 / 66
  local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: a 60 fps game is not made to skip frames
-@@ -1545,3 +1748,19 @@
+@@ -1545,3 +1753,28 @@
++    elseif cmd == "test" and arg:match("^ribbon") then
++        -- 1.2.2: try a lighter trail by eye, for this session only
++        local what, v = arg:match("^ribbon%s+(%S+)%s*(%S*)$")
++        local rt, n = fx.rt, tonumber(v)
++        if what == "rate" then rt.rate = n and max(5, min(n, 120)) or nil
++        elseif what == "glow" then rt.noglow = (v == "off") or nil
++        elseif what == "points" then rt.points = (n == 1 or n == 2 or n == 4) and n or nil end
++        say(string.format("ribbon test (this session only): built %s, glow %s, points %s. Change: /mca test ribbon rate 15 to 45 or auto; glow on or off; points 1, 2, 4 or auto",
++            rt.rate and (rt.rate .. " times a second") or "auto", rt.noglow and "off" or "on", rt.points and ("every " .. rt.points) or "auto"))
 +    elseif cmd == "profile" then
 +        local started = ns.Profile(function(p)
 +            local fps, all = p.frames / p.time, p.all / p.frames
@@ -436,7 +450,7 @@ diff --git a/Core.lua b/Core.lua
 -        say("cost: " .. ns.CostReport())
 +        say("cost: " .. ns.CostReport() .. ns.CostShare())
          say("now: " .. ns.RestReport())
-@@ -1880,5 +2099,8 @@
+@@ -1880,5 +2113,8 @@
      else
 -        say("/mca on | off | combat | scale 0.5-2 | intensity 0.1-1 | arrow hide|show|test|soft|hard | clicks on|off | lead on|off | mark on|off | shake on|off|test | light on|off | look <auto|warrior|paladin|hunter|rogue|priest|shaman|arcane|fire|magefrost|warlock|druid|blood|frost|unholy|monk|demonhunter|evoker>")
 -        say("/mca (opens the settings window) | reset | center | status | live on|off | model list | model <number> [size] | model reset")

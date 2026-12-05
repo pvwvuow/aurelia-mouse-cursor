@@ -13,6 +13,7 @@ Much lighter on the CPU, and the same to look at.
 - The game's own spell effects no longer leave a little garbage behind every frame.
 - `/mca` help is readable again: the chat took a "|" before a letter as a code and ate letters ("hide|showest|softard").
 - `/mca status` shows the cost as a share of the frame, the way the game's addon list does; `/mca profile` measures five seconds and says where the time went (the look, its trails, everything else, for the Paladin each of its parts, and for every trail its head, shape and pieces).
+- `/mca test ribbon` (for this session only): `rate 15` to `45` builds trails that many times a second, `glow off` drops their soft glow, `points 1`, `2` or `4` takes every point, every 2nd or every 4th. To try a lighter trail by eye; `auto` puts each back.
 
 ## 1.2.1
 
