@@ -1,0 +1,265 @@
+diff --git a/Core.lua b/Core.lua
+--- a/Core.lua
++++ b/Core.lua
+@@ -8,3 +8,3 @@
+ ns.TEX = TEX
+-ns.VERSION = "1.2.1"
++ns.VERSION = "1.2.2"
+ ns.afterLogin = {}
+@@ -60,4 +60,5 @@
+     if d + e < 0.002 then return end
+     tx.cr, tx.cg, tx.cb, tx.ca = r, g, b, a
+     tx.rawColor(tx, r, g, b, a)
++    tx.qga = nil                          -- 1.2.2: a plain colour replaces a gradient (see shade)
+ end
+@@ -90,36 +91,105 @@
+ -- Any four-cornered shape: upper left, lower left, upper right, lower right (screen units, y up).
+--- "fast" (DB.draw): the picture is pinned to the whole screen once and only its four corners are moved, four game
+--- calls for a shape. "box": it is also given a new place and size every time, seven calls (0.15 and before).
++-- "fast" (DB.draw) places a picture in one of two ways, and since 1.2.2 each picture takes the cheaper one for what it does:
++--   moved   anchored by its middle, its corners measured from its own box. A picture that only moves (a ring, a dot,
++--           an arrowhead that keeps its angle) costs one game call, one that also grows two; its corners are sent
++--           only when its form changes.
++--   pinned  pinned to the whole screen once, only its four corners are moved: four calls, whatever it does. For what
++--           turns or changes its form all the time (a spinning rune), and for every piece of a trail.
++-- A picture whose corners keep changing goes over to pinned, and back once they have kept still for a while.
++-- "box": a new place, size and four corners every time, seven calls (0.15 and before).
+ local FAST = true
++local function pinQuad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
++    if not tx.pinned then
++        tx.pinned, tx.qmv = true, nil
++        tx:ClearAllPoints()
++        tx:SetAllPoints(host)
++        tx.qW = nil                              -- the corners it had were measured from its own box: all are sent again
++    end
++    -- 0.19: a corner that has not moved (to 1/40 of a unit) is not sent again
++    -- 1.2.0: the same test without a function call for every number, and the game's method looked up once
++    local W, H, q = fx.W, fx.H, tx.crq
++    if not q then q = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 }; tx.crq = q end
++    if tx.qW ~= W or tx.qH ~= H then tx.qW, tx.qH = W, H; for i = 1, 8 do q[i] = 1e9 end end      -- the screen changed size
++    local set = tx.rawCorner
++    if not set then set = tx.SetVertexOffset; tx.rawCorner = set end    -- a picture not made by fx.new
++    local dx, dy = ulx - q[1], uly - q[2]
++    if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++    if dx + dy > 0.025 then q[1], q[2] = ulx, uly; set(tx, 1, ulx, uly - H) end
++    dx, dy = llx - q[3], lly - q[4]
++    if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++    if dx + dy > 0.025 then q[3], q[4] = llx, lly; set(tx, 2, llx, lly) end
++    dx, dy = urx - q[5], ury - q[6]
++    if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++    if dx + dy > 0.025 then q[5], q[6] = urx, ury; set(tx, 3, urx - W, ury - H) end
++    dx, dy = lrx - q[7], lry - q[8]
++    if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++    if dx + dy > 0.025 then q[7], q[8] = lrx, lry; set(tx, 4, lrx - W, lry) end
++end
+ function fx.quad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
+     if tx.off then return end
+-    if FAST and CAN_BEND then
+-        if not tx.pinned then
+-            tx.pinned = true
++    if FAST then
++        if tx.qpin and CAN_BEND then return pinQuad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry) end
++        -- the box round the shape, and every corner measured from the same corner of the box
++        local x0, x1, y0, y1 = ulx, ulx, uly, uly
++        if llx < x0 then x0 = llx elseif llx > x1 then x1 = llx end
++        if urx < x0 then x0 = urx elseif urx > x1 then x1 = urx end
++        if lrx < x0 then x0 = lrx elseif lrx > x1 then x1 = lrx end
++        if lly < y0 then y0 = lly elseif lly > y1 then y1 = lly end
++        if ury < y0 then y0 = ury elseif ury > y1 then y1 = ury end
++        if lry < y0 then y0 = lry elseif lry > y1 then y1 = lry end
++        local a1, b1, a2, b2 = ulx - x0, uly - y1, llx - x0, lly - y0
++        local a3, b3, a4, b4 = urx - x1, ury - y1, lrx - x1, lry - y0
++        local m = tx.qmo
++        if not m then m = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 }; tx.qmo = m end
++        local dx, dy = a1 - m[1], b1 - m[2]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        local c1 = dx + dy > 0.025
++        dx, dy = a2 - m[3], b2 - m[4]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        local c2 = dx + dy > 0.025
++        dx, dy = a3 - m[5], b3 - m[6]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        local c3 = dx + dy > 0.025
++        dx, dy = a4 - m[7], b4 - m[8]
++        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
++        local c4 = dx + dy > 0.025
++        if c1 then m[1], m[2] = a1, b1 end
++        if c2 then m[3], m[4] = a2, b2 end
++        if c3 then m[5], m[6] = a3, b3 end
++        if c4 then m[7], m[8] = a4, b4 end
++        -- how often its form changed lately: 0 never, 1 every time
++        local form = (tx.qform or 0) * 0.8
++        if c1 or c2 or c3 or c4 then form = form + 0.2 end
++        tx.qform = form
++        if CAN_BEND and (form > 0.6 or (tx.pinned and form > 0.15)) then
++            return pinQuad(tx, ulx, uly, llx, lly, urx, ury, lrx, lry)
++        end
++        if not tx.qmv then
++            tx.qmv, tx.pinned = true, false
+             tx:ClearAllPoints()
+-            tx:SetAllPoints(host)
++            tx.qcx, tx.qcy, tx.qsw, tx.qsh = 1e9, 1e9, -1, -1
++            c1, c2, c3, c4 = true, true, true, true      -- the corners it has now are not these: all are sent
+         end
+-        -- 0.19: a corner that has not moved (to 1/40 of a unit) is not sent again
+-        -- 1.2.0: the same test without a function call for every number, and the game's method looked up once
+-        local W, H, q = fx.W, fx.H, tx.crq
+-        if not q then q = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 }; tx.crq = q end
+-        if tx.qW ~= W or tx.qH ~= H then tx.qW, tx.qH = W, H; for i = 1, 8 do q[i] = 1e9 end end      -- the screen changed size
+-        local set = tx.rawCorner
+-        if not set then set = tx.SetVertexOffset; tx.rawCorner = set end    -- a picture not made by fx.new
+-        local dx, dy = ulx - q[1], uly - q[2]
++        local w, h = x1 - x0, y1 - y0
++        if w < 0.01 then w = 0.01 end
++        if h < 0.01 then h = 0.01 end
++        dx, dy = w - tx.qsw, h - tx.qsh
+         if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+-        if dx + dy > 0.025 then q[1], q[2] = ulx, uly; set(tx, 1, ulx, uly - H) end
+-        dx, dy = llx - q[3], lly - q[4]
++        if dx + dy > 0.025 then tx.qsw, tx.qsh = w, h; tx:SetSize(w, h) end
++        local cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
++        dx, dy = cx - tx.qcx, cy - tx.qcy
+         if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+-        if dx + dy > 0.025 then q[3], q[4] = llx, lly; set(tx, 2, llx, lly) end
+-        dx, dy = urx - q[5], ury - q[6]
+-        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+-        if dx + dy > 0.025 then q[5], q[6] = urx, ury; set(tx, 3, urx - W, ury - H) end
+-        dx, dy = lrx - q[7], lry - q[8]
+-        if dx < 0 then dx = -dx end; if dy < 0 then dy = -dy end
+-        if dx + dy > 0.025 then q[7], q[8] = lrx, lry; set(tx, 4, lrx - W, lry) end
++        if dx + dy > 0.025 then tx.qcx, tx.qcy = cx, cy; tx:SetPoint("CENTER", host, "BOTTOMLEFT", cx, cy) end
++        if CAN_BEND then
++            local set = tx.rawCorner
++            if not set then set = tx.SetVertexOffset; tx.rawCorner = set end    -- a picture not made by fx.new
++            if c1 then set(tx, 1, a1, b1) end
++            if c2 then set(tx, 2, a2, b2) end
++            if c3 then set(tx, 3, a3, b3) end
++            if c4 then set(tx, 4, a4, b4) end
++        end
+         return
+     end
+-    tx.pinned = false
++    tx.pinned, tx.qmv = false, nil
+     tx.crq = nil
+     local x0, x1 = min(ulx, llx, urx, lrx), max(ulx, llx, urx, lrx)
+@@ -205,3 +275,9 @@
+         if not GRAD and tx.SetGradientAlpha and pcall(tx.SetGradientAlpha, tx, "VERTICAL", 1, 1, 1, 1, 1, 1, 1, 1) then GRAD = 2 end
+     end
++    if GRAD then                         -- 1.2.2: the same shading as last time is not sent again
++        local d = aa - (tx.qga or -9); if d < 0 then d = -d end
++        local e = ab - (tx.qgb or -9); if e < 0 then e = -e end
++        if d + e < 0.002 and tx.qgr == r and tx.qgg == g and tx.qgl == b then return end
++        tx.qga, tx.qgb, tx.qgr, tx.qgg, tx.qgl = aa, ab, r, g, b
++    end
+     if GRAD == 1 then                    -- the younger end of a piece is its upper edge
+@@ -225,2 +301,10 @@
++-- 1.2.2: the stretch of the picture that lies on a piece is not sent again while it stays the same (to 1/10000)
++local function coords(tx, u0, u1, v0, v1)
++    local d = v0 - (tx.qv0 or -9); if d < 0 then d = -d end
++    local e = v1 - (tx.qv1 or -9); if e < 0 then e = -e end
++    if d + e < 0.0001 and tx.qu0 == u0 then return end
++    tx.qu0, tx.qv0, tx.qv1 = u0, v0, v1
++    tx:SetTexCoord(u0, v0, u0, v1, u1, v0, u1, v1)
++end
+ function fx.gradients() return GRAD end
+ function fx.newTrail(c)
+@@ -235,5 +319,7 @@
+     for i = 1, c.segs do
+-        if c.glow then tr.glow[i] = fx.new(layer, sub - 1, "streak", "ADD") end
++        -- 1.2.2: a trail's pieces change their form every time they are drawn: they are always pinned (see fx.quad)
++        if c.glow then tr.glow[i] = fx.new(layer, sub - 1, "streak", "ADD"); tr.glow[i].qpin = true end
+         tr.under[i] = fx.new(layer, sub, c.tex, c.blend)
+         tr.over[i] = fx.new(layer, sub + 1, c.tex, c.blend)
++        tr.under[i].qpin, tr.over[i].qpin = true, true
+     end
+@@ -330,3 +416,3 @@
+             local u0, u1 = (k - 1) / STATES + EDGE, k / STATES - EDGE
+-            under:SetTexCoord(u0, v0, u0, v1, u1, v0, u1, v1)
++            coords(under, u0, u1, v0, v1)
+             fx.quad(under, alx, aly, blx, bly, arx, ary, brx, bry)
+@@ -340,3 +426,3 @@
+             local u0, u1 = k / STATES + EDGE, (k + 1) / STATES - EDGE
+-            over:SetTexCoord(u0, v0, u0, v1, u1, v0, u1, v1)
++            coords(over, u0, u1, v0, v1)
+             fx.quad(over, alx, aly, blx, bly, arx, ary, brx, bry)
+@@ -545,20 +631,25 @@
++-- 1.2.2: the work is one function made once, not a new one every frame (each of those was left to the garbage collector)
++local liveAlpha = 0
++local function liveBody()
++    local alpha = liveAlpha
++    local es = UIParent:GetEffectiveScale()
++    local w, h = UIParent:GetSize()
++    local diag = sqrt(w * w + h * h) * es                    -- the screen's diagonal in real pixels
++    local mx, my = GetCursorPosition()                       -- real pixels too
++    local user = DB.scale
++    for i = 1, live.used do
++        local f = live.frames[i]
++        if f.reload then loadModel(f, f.cfg) end
++        local c = f.cfg
++        vecPos:SetXYZ((mx + (c.ox + c.dx) * user) / diag, (my + (c.oy + c.dy) * user) / diag, 0)
++        vecRot:SetXYZ(rad(c.rx), rad(c.ry), rad(c.rz))
++        f:SetTransform(vecPos, vecRot, c.scale * user)
++        f:SetAlpha(alpha)
++    end
++end
+ local function liveDraw(alpha)
+     if live.used == 0 then return end
+-    local good, err = pcall(function()
+-        local es = UIParent:GetEffectiveScale()
+-        local w, h = UIParent:GetSize()
+-        local diag = sqrt(w * w + h * h) * es                -- the screen's diagonal in real pixels
+-        local mx, my = GetCursorPosition()                   -- real pixels too
+-        local user = DB.scale
+-        for i = 1, live.used do
+-            local f = live.frames[i]
+-            if f.reload then loadModel(f, f.cfg) end
+-            local c = f.cfg
+-            vecPos:SetXYZ((mx + (c.ox + c.dx) * user) / diag, (my + (c.oy + c.dy) * user) / diag, 0)
+-            vecRot:SetXYZ(rad(c.rx), rad(c.ry), rad(c.rz))
+-            f:SetTransform(vecPos, vecRot, c.scale * user)
+-            f:SetAlpha(alpha)
+-        end
+-    end)
++    liveAlpha = alpha
++    local good, err = pcall(liveBody)
+     if not good then liveOff(err); fx.live = false; ns.liveChanged = true end
+ end
+@@ -1215,14 +1306,20 @@
+-local BUDGET = 0.5                               -- milliseconds a frame
++-- 1.2.2: the budget is a share of the frame, not a fixed time. 0.5 ms a frame was 7% of a frame at 144 frames a
++-- second and 12% at 240, and up to that the addon took it.
++local SHARE = 0.018                              -- of the time a frame takes: 0.3 ms at 60 frames a second, 0.125 ms at 144
++local BUDGET_MIN, BUDGET_MAX = 0.06, 0.5         -- milliseconds a frame
+ local SLOW_FPS = 30                              -- below this many frames a second the game is taken to be struggling
+-local cost = { sum = 0, frames = 0, last = 0, over = 0, under = 0, peak = 0, slow = 0 }
++local cost = { sum = 0, frames = 0, last = 0, over = 0, under = 0, peak = 0, slow = 0, budget = 0.3 }
+ local function costAdd(ms, dt)
+     cost.sum, cost.frames = cost.sum + ms, cost.frames + 1
+     if ms > cost.peak then cost.peak = ms end
+     cost.last = cost.last + dt
+     if cost.last < 1 then return end
+     local avg = cost.sum / cost.frames
+     cost.avg, cost.max, cost.fps = avg, cost.peak, cost.frames / cost.last
+     cost.sum, cost.frames, cost.last, cost.peak = 0, 0, 0, 0
+-    if avg > BUDGET then cost.over, cost.under = cost.over + 1, 0 else cost.over = 0 end
+-    if avg < BUDGET * 0.35 then cost.under = cost.under + 1 end
++    local budget = SHARE * 1000 / cost.fps
++    if budget < BUDGET_MIN then budget = BUDGET_MIN elseif budget > BUDGET_MAX then budget = BUDGET_MAX end
++    cost.budget = budget
++    if avg > budget then cost.over, cost.under = cost.over + 1, 0 else cost.over = 0 end
++    if avg < budget * 0.35 then cost.under = cost.under + 1 end
+     -- 0.26: a game that itself runs slowly (a raid, a city) is spared too, whatever this addon costs
+@@ -1240,3 +1337,8 @@
+         fx.lean and "sparing mode (over the budget, or the game runs slowly): fewer trail points" or "drawn in full")
+ end
++-- 1.2.2: the same as a share of the frame, the way the game's own addon list shows it
++function ns.CostShare()
++    if not (cost.avg and cost.fps) then return "" end
++    return string.format(" (%.2f%% of the frame, budget %.3f ms)", cost.avg * cost.fps / 10, cost.budget)
++end
+ -- 0.26: a cursor that lies still is drawn 30 times a second instead of every frame: nothing has to follow the mouse
+@@ -1545,3 +1647,3 @@
+     elseif cmd == "status" then
+-        say("cost: " .. ns.CostReport())
++        say("cost: " .. ns.CostReport() .. ns.CostShare())
+         say("now: " .. ns.RestReport())
