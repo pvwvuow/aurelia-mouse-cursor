@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.7
+
+- **The cursor effect follows the mouse from the first frame:** 1.2.6 could leave the effect stuck away from the mouse after loading. The effect frames are now re-scaled every frame, parent first, so a screen scale that is still settling while the game loads is taken over at once and can never go stale. No hidden warm-up.
+
+## 1.2.6
+
+- **No scattered giant cursor while the game loads:** for the first moments after loading (and after a loading screen) the effect could sit away from the mouse, spread out and far too big, and only come right seconds later. The effect frames kept the screen scale from the moment they were made, while the game's scale was still settling. They are now re-scaled whenever the screen scale or size changes, and the effect stays hidden until both have held steady for a quarter of a second, then fades in at the mouse at the right size.
+
 ## 1.2.5
 
 - **The cursor really stays on top of tooltips:** 1.2.4 raised the effect every frame and it still sat completely behind the tooltip, because frame level only orders frames that share a parent and the effect hung under UIParent. The effect frames are now root frames in the tooltip layer, and while a tooltip is shown they hang on that tooltip itself, so they are drawn above everything it draws. Their scale is kept equal to the screen's wherever they hang, so nothing moves or changes size.

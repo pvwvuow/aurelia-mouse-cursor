@@ -7,7 +7,7 @@ local ADDON, ns = ...
 local sqrt, min, max, floor, abs = math.sqrt, math.min, math.max, math.floor, math.abs
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 ns.TEX = TEX
-ns.VERSION = "1.2.5"
+ns.VERSION = "1.2.7"
 ns.afterLogin = {}
 local HIST = 128                         -- remembered cursor positions
 
@@ -77,6 +77,16 @@ local function syncTopScale(f)
         if pe and pe > 0 then want = want / pe end
     end
     if f._aureliaScale ~= want then f._aureliaScale = want; pcall(f.SetScale, f, want) end
+end
+-- 1.2.7: every effect frame, every frame, parent first. The scale was only set when a frame was
+-- made (and when it went onto a tooltip), so a screen scale that settled after that -- the first
+-- moments after loading -- left the effect at the old scale: away from the mouse and far too big,
+-- until a tooltip happened to put it right (1.2.5). 1.2.6 re-scaled only when the scale changed
+-- and in level order, so the carrier was scaled against the host's old scale and then never again:
+-- stuck away from the mouse for good. Four frames, parent first, every frame cannot go stale.
+local function syncAllTopScale()
+    syncTopScale(host)
+    for _, f in ipairs(topFrames) do if f ~= host then syncTopScale(f) end end
 end
 local attachedTo = nil
 local function attachTop(tip)
@@ -1945,6 +1955,7 @@ local LIGHT_STEP, LIGHT_REST = 1 / 66, 1 / 22    -- a hair under 1/60 and 1/20: 
 -- in sparing mode and with "Light on the CPU" (LIGHT_STEP).
 LIGHT_STEP = 1 / 36
 local awake, owed, lastX, lastY = AWAKE, 0, -1, -1
+local prevX, prevY
 local since = 0                                 -- seconds since the look was last drawn
 local skipped, frameDt = 0, 1 / 60                -- frames not drawn since; the usual length of a frame
 function ns.RestReport()
@@ -1958,7 +1969,6 @@ local raiseIn = 0
 -- Catch up: what an addon draws reaches the screen a frame after the mouse was read, so on the move it trails
 -- the mouse. It is put ahead by most of the last frame's movement (nothing at all once the mouse stops).
 local LEAD, LEAD_MAX = 0.75, 90
-local prevX, prevY
 -- Where the cursor comes back: while a mouse button turns the camera the game hides its cursor, and so does this
 -- addon. A small star then marks where the cursor will be again (after a short moment: a quick right click shows nothing).
 local mark = CreateFrame("Frame", nil, nil)
@@ -2055,6 +2065,7 @@ local function frame(_, dt)
     end
     local mx, my = GetCursorPosition()
     local cx, cy = mx / es, my / es
+    syncAllTopScale()   -- 1.2.7: never stale, parent first (see syncAllTopScale)
     local rdx, rdy = 0, 0                        -- how far the mouse really moved since the last frame
     if prevX then rdx, rdy = cx - prevX, cy - prevY end
     prevX, prevY = cx, cy
@@ -2069,7 +2080,7 @@ local function frame(_, dt)
     end
     -- the arrow stays hidden while the camera is turned: let go of it then and it is back for a moment afterwards (0.14 did)
     arrow(on and DB.hideArrow, dt)
-    if want and fade < 0.02 then                 -- coming back: start at the cursor, nothing streaks across the screen
+    if want and fade < 0.02 then -- coming back: start at the cursor, nothing streaks across the screen
         hN, hHead = 0, 0
         fx.cx, fx.cy, fx.vx, fx.vy, fx.speed = cx, cy, 0, 0, 0
         fx.scale, fx.intensity = DB.scale, DB.intensity
