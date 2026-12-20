@@ -7,6 +7,10 @@ SAFETY = 1                                 -- text is measured this much wider w
 
 local function parent(o) return rawget(o, "_parent") end
 function M.GetParent(s) return parent(s) end
+function M.SetParent(s, p) s._parent = p end
+function M.SetScale(s, x) assert(type(x) == "number", "SetScale: a number"); s._scale = x end
+function M.GetScale(s) return rawget(s, "_scale") or 1 end
+function M.Raise(s) s._raised = (rawget(s, "_raised") or 0) + 1 end
 function M.SetPoint(s, point, a, b, c, d)
   local rel, rp, x, y
   if type(a) == "number" or a == nil and b == nil then rel, rp, x, y = nil, point, a or 0, b or 0             -- ("TOPLEFT") or ("TOPLEFT", x, y)

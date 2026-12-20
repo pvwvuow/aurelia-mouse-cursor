@@ -7,7 +7,7 @@ local ADDON, ns = ...
 local sqrt, min, max, floor, abs = math.sqrt, math.min, math.max, math.floor, math.abs
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 ns.TEX = TEX
-ns.VERSION = "1.2.3"
+ns.VERSION = "1.2.5"
 ns.afterLogin = {}
 local HIST = 128                         -- remembered cursor positions
 
@@ -27,17 +27,88 @@ end
 local DB
 local DEFAULTS = { enabled = true, scale = 1, intensity = 1, combatOnly = false, hideInMouselook = true, hideArrow = true, look = "auto", clicks = true, lead = true, markReturn = true, shakeFind = true, light = false, arrowLayer = "motion", arrowPic = "tga", special = false, draw = "fast", minimapHide = false, minimapAngle = 180 }
 
-local host = CreateFrame("Frame", "AureliaCursorFrame", UIParent)
+-- 1.2.5: no parent. As a child of UIParent the effect stayed behind tooltips however high its strata and
+-- level were set and however often it was raised (1.2.4, reported still completely behind): frame level
+-- only orders frames that share a parent, and a child is drawn inside its parent's place in the order.
+-- A root frame in the TOOLTIP strata is ordered against the tooltips themselves. While a tooltip is up
+-- the effect frames go one step further and become children of that tooltip (see attachTop), which is
+-- drawn above everything the tooltip itself draws, at any level the client clamps to.
+local host = CreateFrame("Frame", "AureliaCursorFrame", nil)
 host:SetAllPoints(UIParent); host:EnableMouse(false)
 -- Above everything, tooltips and help windows too (they share the top strata, where the level decides; 0.15 sat
--- at level 100 and was drawn behind them). The highest level differs between game versions.
-local function onTop(f, below)
+-- at level 100 and was drawn behind them). The highest level differs between game versions, and some clients
+-- accept a level they then clamp or wrap instead of refusing it, so the level is read back and the highest
+-- one the client really kept is used. A tooltip that is shown (or re-anchored to the cursor) is raised over
+-- everything in its strata again, so while one is up the effect frames are raised back over it every frame
+-- (see frame), not four times a second: at that rate the cursor sat behind the tooltip between raises.
+local topFrames = {}
+local function onTop(f, below, attachable)
     f:SetFrameStrata("TOOLTIP")
-    for _, level in ipairs({ 10000, 1000, 255, 129, 100 }) do
-        if pcall(f.SetFrameLevel, f, level - below) then break end
+    if f.SetFixedFrameStrata then pcall(f.SetFixedFrameStrata, f, true) end
+    local best, bestLevel = nil, -1
+    for _, level in ipairs({ 10000, 5000, 2000, 1000, 512, 255, 200, 129, 128, 100 }) do
+        local want = level - below
+        if want > 0 and pcall(f.SetFrameLevel, f, want) then
+            local got = f.GetFrameLevel and f:GetFrameLevel() or want
+            if got and got > bestLevel then best, bestLevel = want, got end
+            if got == want then break end
+        end
+    end
+    if best and f.GetFrameLevel and f:GetFrameLevel() ~= best then pcall(f.SetFrameLevel, f, best) end
+    f._aureliaBelow = below
+    f._aureliaAttach = attachable and true or false
+    topFrames[#topFrames + 1] = f
+    table.sort(topFrames, function(a, b) return (a._aureliaBelow or 0) > (b._aureliaBelow or 0) end)
+end
+local function raiseTop()
+    for _, f in ipairs(topFrames) do if f.Raise then f:Raise() end end
+end
+local TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2",
+    "ShoppingTooltip1", "ShoppingTooltip2", "WorldMapTooltip", "EmbeddedItemTooltip" }
+-- The effect frames keep UIParent's effective scale wherever they hang, so every place and size the
+-- look is told (in UIParent units) stays exact: as root frames their scale is UIParent's, as children
+-- of a tooltip it is UIParent's divided by the tooltip's.
+local function syncTopScale(f)
+    if not f.SetScale then return end
+    local want = (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    local parent = f.GetParent and f:GetParent() or nil
+    if parent and parent.GetEffectiveScale then
+        local pe = parent:GetEffectiveScale()
+        if pe and pe > 0 then want = want / pe end
+    end
+    if f._aureliaScale ~= want then f._aureliaScale = want; pcall(f.SetScale, f, want) end
+end
+local attachedTo = nil
+local function attachTop(tip)
+    if attachedTo == tip then return end
+    attachedTo = tip
+    for _, f in ipairs(topFrames) do
+        if f._aureliaAttach and f.SetParent then
+            pcall(f.SetParent, f, tip)          -- tip nil: back to a root frame, shown again at once
+            f._aureliaScale = nil
+            syncTopScale(f)
+            if f.Raise then pcall(f.Raise, f) end
+        end
     end
 end
-onTop(host, 0)
+local function tooltipUp()
+    for _, name in ipairs(TOOLTIPS) do
+        local tip = rawget(_G, name)
+        if tip and tip.IsShown and tip:IsShown() then
+            if not tip._aureliaHooked and tip.HookScript then
+                tip._aureliaHooked = true
+                pcall(tip.HookScript, tip, "OnShow", function(self) attachTop(self); raiseTop() end)
+                pcall(tip.HookScript, tip, "OnHide", function(self) if attachedTo == self then attachTop(nil) end end)
+            end
+            attachTop(tip)
+            return true
+        end
+    end
+    if attachedTo then attachTop(nil) end
+    return false
+end
+onTop(host, 0, true)
+syncTopScale(host)
 -- 1.2.3: the carrier. A frame the size of the screen whose middle is put on the mouse once a frame. The pieces that
 -- belong to the cursor (its point, its rings and wings) hang on it, so that one game call moves them all, on every
 -- frame the game draws, however seldom the look itself is drawn. What lies in the world (a trail, sparks that
@@ -45,6 +116,7 @@ onTop(host, 0)
 -- Its fields: cx, cy = where its middle is (the cursor, as the look is told it); w, h = its size; px, py = where
 -- it was last put.
 local carrier = CreateFrame("Frame", nil, host)
+onTop(carrier, 0)
 carrier:SetSize(8, 8)
 carrier:SetPoint("CENTER", host, "BOTTOMLEFT", 0, 0)
 carrier.cx, carrier.cy = 0, 0
@@ -974,9 +1046,9 @@ end
 local function modelFrame(i)
     local f = live.frames[i]
     if f then return f end
-    f = CreateFrame("PlayerModel", nil, UIParent)
+    f = CreateFrame("PlayerModel", nil, nil)
     f:SetAllPoints(UIParent)
-    onTop(f, 10)                                             -- just under the drawn pieces: the click dot stays on top
+    onTop(f, 10, true)                                             -- just under the drawn pieces: the click dot stays on top
     if f.EnableMouse then f:EnableMouse(false) end
     f:Hide()
     f:SetScript("OnShow", function(self) self.reload = true end)     -- a model frame that was hidden has lost its effect
@@ -988,7 +1060,7 @@ local function loadModel(f, c)
     f.cfg = c
     f:Show()
     if f.ClearModel then f:ClearModel() end
-    f:SetScale(1)
+    f._aureliaScale = nil; syncTopScale(f)
     if f.SetModelScale then f:SetModelScale(1) end
     f:SetPosition(0, 0, 0)
     f:SetFacing(0)
@@ -1889,8 +1961,8 @@ local LEAD, LEAD_MAX = 0.75, 90
 local prevX, prevY
 -- Where the cursor comes back: while a mouse button turns the camera the game hides its cursor, and so does this
 -- addon. A small star then marks where the cursor will be again (after a short moment: a quick right click shows nothing).
-local mark = CreateFrame("Frame", nil, UIParent)
-mark:SetSize(64, 64); mark:EnableMouse(false); onTop(mark, 1); mark:Hide()
+local mark = CreateFrame("Frame", nil, nil)
+mark:SetSize(64, 64); mark:EnableMouse(false); onTop(mark, 1, true); syncTopScale(mark); mark:Hide()
 local markGlow = mark:CreateTexture(nil, "OVERLAY", nil, 6)
 markGlow:SetTexture(TEX .. "flare.tga"); markGlow:SetBlendMode("ADD"); markGlow:SetAllPoints(mark)
 local markDot = mark:CreateTexture(nil, "OVERLAY", nil, 7)
@@ -1956,11 +2028,14 @@ local function frame(_, dt)
     if dt <= 0 then return end
     softAuto()
     -- Above whatever was put on top since (a tooltip that is shown or clicked is raised over everything in its
-    -- layer; 0.16 then sat behind it). Asked four times a second; it costs nothing when nothing is above.
+    -- layer; 0.16 then sat behind it). While a tooltip is up this is done every frame, because a tooltip
+    -- anchored to the cursor is raised again as it follows the mouse and the cursor fell behind it between
+    -- the old four-times-a-second raises. With no tooltip up, four times a second is enough.
     raiseIn = raiseIn - dt
+    if tooltipUp() then raiseTop() end
     if raiseIn <= 0 then
         raiseIn = 0.25
-        if host.Raise then host:Raise() end
+        raiseTop()
         carrier.es = nil                         -- 1.2.3: and the scale and size of the screen are asked for again
     end
     if dt > 0.05 then dt = 0.05 end

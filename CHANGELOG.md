@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.5
+
+- **The cursor really stays on top of tooltips:** 1.2.4 raised the effect every frame and it still sat completely behind the tooltip, because frame level only orders frames that share a parent and the effect hung under UIParent. The effect frames are now root frames in the tooltip layer, and while a tooltip is shown they hang on that tooltip itself, so they are drawn above everything it draws. Their scale is kept equal to the screen's wherever they hang, so nothing moves or changes size.
+
+## 1.2.4
+
+- **The cursor stays on top of tooltips:** while a tooltip is shown, the cursor effect is raised back above it every frame instead of four times a second, and the highest frame level the game really keeps is now read back and used. Hovering an item or a spell no longer puts the effect behind the tooltip.
+
 ## 1.2.3
 
 The cursor follows the mouse on every frame of the screen, and costs less.
